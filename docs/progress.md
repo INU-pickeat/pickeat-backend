@@ -75,6 +75,7 @@
   46. [x] **docs 도메인별 정리(2026-11-09).** 512줄짜리 `SERVICE_DECISIONS.md`에 섞여 있던 결정·진행 현황·구현 기록을 나눴다. 진행 현황은 이 문서, 결정과 구현 기록은 `docs/domains/{도메인}.md`(현재 규칙 + 결정 기록 최신순), 도메인 폴더마다 핵심 규칙만 담은 `AGENTS.md`(Claude Code용 `CLAUDE.md`는 `@AGENTS.md`)를 두었다. 폐기·중복 내용(M2 ADR, 끝난 2026-09-22 백로그, M2.5 진행 기준, M2-4~5 결과, 공통 예외 응답·운영 배포 결과·배포 결정·API 인증 목록 — api-conventions·DEPLOYMENT·코드에 이미 있음)은 지웠다. "세션 ID는 Long 유지"는 추천 기본 정책으로 옮겼다. (#84)
   47. [x] **관리자 운영 상태 화면(2026-11-27, #86).** 별도 모니터링 서버 대신 관리자 대시보드에 API 응답 시간·5xx, Google API 호출 수와 예상 비용, DB 커넥션, JVM 힙, 최근 500 오류를 붙였다. → [domains/admin.md](domains/admin.md) "운영 상태 화면" 참고.
   48. [x] **느린 쿼리 TOP 10(2026-11-27, #87).** PostgreSQL `pg_stat_statements`를 켜 운영 상태 화면에 평균 실행 시간이 긴 쿼리 10개를 보여준다. 운영 DB는 `ALTER SYSTEM` + 재시작으로 켰다(약 3초 멈춤). → [domains/admin.md](domains/admin.md) "느린 쿼리 TOP 10" 참고.
+  50. [ ] **로컬 대량 데이터 실행계획 측정 및 쿼리 튜닝.** 공개 피드, Pick, 후기, 관리자 집계를 검증한다.
 
 ## 운영 장애 기록
 

@@ -2,15 +2,13 @@ package com.pickeat.pickeatbackend.domain.review.service;
 
 import com.pickeat.pickeatbackend.domain.review.dto.FeedResponse;
 import com.pickeat.pickeatbackend.domain.review.entity.Review;
-import com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeCount;
+import com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeStats;
 import com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeRepository;
 import com.pickeat.pickeatbackend.domain.review.repository.ReviewRepository;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
 import com.pickeat.pickeatbackend.global.exception.GlobalErrorCode;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -46,13 +44,15 @@ public class ReviewFeedService {
         }
 
         List<Long> reviewIds = page.stream().map(Review::getId).toList();
-        Map<Long, Long> likeCounts = reviewLikeRepository.countByReviewIds(reviewIds).stream()
-                .collect(Collectors.toMap(ReviewLikeCount::reviewId, ReviewLikeCount::likeCount));
-        Set<Long> likedIds = new HashSet<>(reviewLikeRepository.findLikedReviewIds(memberId, reviewIds));
+        Map<Long, ReviewLikeStats> likesByReviewId = reviewLikeRepository.findLikeStats(memberId, reviewIds).stream()
+                .collect(Collectors.toMap(ReviewLikeStats::reviewId, stats -> stats));
 
         List<FeedResponse.Item> items = page.stream()
-                .map(review -> FeedResponse.Item.of(
-                        review, likeCounts.getOrDefault(review.getId(), 0L), likedIds.contains(review.getId())))
+                .map(review -> {
+                    ReviewLikeStats stats = likesByReviewId.get(review.getId());
+                    return FeedResponse.Item.of(review, stats == null ? 0L : stats.likeCount(),
+                            stats != null && stats.likedByMe());
+                })
                 .toList();
         Long nextCursor = hasNext ? page.get(page.size() - 1).getId() : null;
         return new FeedResponse(items, nextCursor);

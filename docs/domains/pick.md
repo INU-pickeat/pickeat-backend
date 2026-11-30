@@ -6,6 +6,22 @@
 
 구현 당시의 판단과 결과다. 현재 규칙과 다르면 현재 규칙이 우선이다.
 
+### 내 Pick 조회 실행계획 (2026-11-30)
+
+측정 절차와 전체 데이터 규모는 관리자 문서의 [실행계획 기록](admin.md#관리자-집계-실행계획-2026-11-30)을 따른다. Pick 300,000건 중 활동량이 높은 한 회원을 조회했다. 최근 30일 목록은 식당 40곳, 2026년 11월 캘린더는 카드 39개, 지도는 후기 작성 Pick 166개를 반환했다. 시간은 SQL별 실행 시간 중앙값이다.
+
+| 쿼리 | 수정 전 (ms) | 수정 후 (ms) | 실행계획과 결정 |
+| --- | ---: | ---: | --- |
+| 최근 Pick 목록 | 0.076 | 0.071 | `picks_member_selected_idx`로 회원과 기간을 좁혀 식당별로 집계한다. |
+| 캘린더 Pick 카드 | 0.240 | 0.245 | `picks_member_selected_idx`로 월 범위를 읽는다. |
+| 캘린더 대표 이미지 | 0.126 | 0.130 | `reviews_pick_unique`와 `review_images_review_order_idx`로 일괄 조회한다. |
+| 캘린더 후기 ID | 0.026 | 0.021 | `reviews_pick_unique`로 일괄 조회한다. |
+| 지도 Pick 카드 | 0.498 | 0.438 | `picks_member_status_idx`로 회원의 REVIEWED Pick을 읽는다. |
+| 지도 후기 ID | 0.509 | 0.505 | `reviews_pick_unique`로 일괄 조회한다. |
+| 지도 대표 이미지 | 0.569 | 0.539 | `reviews_pick_unique`와 `review_images_review_order_idx`로 일괄 조회한다. |
+
+Hibernate SQL 로그에서 목록 1문장, 캘린더와 지도 각 3문장을 확인했다. 연관 데이터를 일괄로 가져와 표본에서 N+1이 없었다. 기존 인덱스로 충분해 조회 로직을 유지했다.
+
 ### 홈 후기 작성 유도 배너 (2026-10-21)
 
 - **조회.** `GET /api/v1/me/picks/review-prompt`. 항상 최대 1건. 조건: 상태 `SELECTED`(후기 미작성), `selectedAt >= 현재 - 7일`, 배너 미닫힘. 정렬 `selectedAt DESC, id DESC`의 첫 건을 `{ "pick": { pickId, restaurantId, restaurantName, foodCategory, representativeImageUrl, selectedAt } }`로 준다. 없으면 `{ "pick": null }`. `representativeImageUrl`은 최근 Pick 목록과 같은 규칙(자체 이미지 → 식당 사진 API 주소 → null)이다.
