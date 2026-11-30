@@ -44,7 +44,9 @@ public class AdminSystemService {
             new GoogleSku(CONTACT_DETAILS, "Place Details Enterprise (연락처 백필)", 20.0)
     );
 
-    // 평균 실행 시간이 긴 순. 마이그레이션 DDL·JDBC 드라이버 메타데이터 조회는 빼고 조회·변경 문장만 본다.
+    // 평균 실행 시간이 긴 순. 조회·변경 문장만 보고, 기동 때 한 번 도는 마이그레이션(Flyway 기록 포함)과
+    // 시스템 카탈로그(pg_*, information_schema)를 읽는 문장은 뺀다. JDBC 드라이버·Hibernate 메타데이터 조회,
+    // 백업 cron의 pg_dump, 이 조회 자신(pg_stat_statements)이 여기에 걸린다.
     // Hibernate SELECT는 컬럼 목록이 길어 테이블이 안 보이므로 첫 FROM 앞을 "…"로 줄인다.
     // 통계는 DB에 쌓이므로 앱을 재시작해도 남고, DB를 재시작하거나 pg_stat_statements_reset()을 부르면 비워진다.
     private static final String SLOW_QUERIES_SQL = """
@@ -54,8 +56,8 @@ public class AdminSystemService {
             FROM pg_stat_statements
             WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
               AND query ~* '^\\s*(select|insert|update|delete|with)\\s'
-              AND query NOT ILIKE '%pg_stat_statements%'
-              AND query NOT ILIKE '%pg_catalog.%'
+              AND query !~* '\\m(pg_[a-z_]+|information_schema)\\M'
+              AND query NOT ILIKE '%flyway_schema_history%'
             ORDER BY mean_exec_time DESC
             LIMIT 10
             """;
