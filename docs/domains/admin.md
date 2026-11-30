@@ -8,7 +8,7 @@
 
 ### 느린 쿼리 TOP 10 (2026-11-27)
 
-- 운영 상태 화면에 PostgreSQL `pg_stat_statements` 기준 평균 실행 시간이 긴 쿼리 10개(호출 수·평균·최대·합계 ms·행 수)를 붙였다. 조회·변경 문장만 보고 마이그레이션 DDL과 JDBC 드라이버 메타데이터 조회는 뺀다. Hibernate SELECT는 컬럼 목록을 `…`로 줄여 테이블이 보이게 한다. 바인딩 값은 `$1`처럼 가려진다.
+- 운영 상태 화면에 PostgreSQL `pg_stat_statements` 기준 평균 실행 시간이 긴 쿼리 10개(호출 수·평균·최대·합계 ms·행 수)를 붙였다. 조회·변경 문장만 집계한다. 시스템 카탈로그 식별자(`pg_*`, `information_schema`)나 `flyway_schema_history`가 들어간 문장은 제외한다. JDBC·Hibernate 메타데이터 조회, `pg_dump`의 카탈로그 조회, 통계 조회 자체가 여기에 해당한다. Hibernate SELECT는 컬럼 목록을 `…`로 줄여 테이블이 보이게 한다. 바인딩 값은 `$1`처럼 가려진다.
 - 확장은 V36 마이그레이션이 만들고, 통계 수집은 DB 서버가 `shared_preload_libraries`에 올려야 한다. 안 올라가 있으면(로컬 Postgres.app 등) 화면에 "꺼짐"으로 나오고 나머지 운영 상태는 정상 응답한다.
 - 다른 운영 상태 값과 달리 DB에 쌓여 앱 재시작에는 남고, DB 재시작이나 `SELECT pg_stat_statements_reset()`으로 비워진다.
 - 운영 적용(2026-11-27): `ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'` 후 컨테이너 재시작. DB가 약 3초 멈췄고 앱은 자동 재연결했다.
