@@ -13,7 +13,7 @@ import com.pickeat.pickeatbackend.domain.review.ReviewFixtures;
 import com.pickeat.pickeatbackend.domain.review.dto.FeedResponse;
 import com.pickeat.pickeatbackend.domain.review.entity.Review;
 import com.pickeat.pickeatbackend.domain.review.entity.ReviewVisibility;
-import com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeCount;
+import com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeStats;
 import com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeRepository;
 import com.pickeat.pickeatbackend.domain.review.repository.ReviewRepository;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
@@ -52,9 +52,8 @@ class ReviewFeedServiceTest {
         Review middle = ReviewFixtures.review(102L, pick, ReviewVisibility.PUBLIC, "둘째", List.of());
         Review extra = ReviewFixtures.review(101L, pick, ReviewVisibility.PUBLIC, "첫째", List.of());
         when(reviewRepository.findPublicFeed(any(Pageable.class))).thenReturn(List.of(newest, middle, extra));
-        when(reviewLikeRepository.countByReviewIds(List.of(103L, 102L)))
-                .thenReturn(List.of(new ReviewLikeCount(103L, 5L)));
-        when(reviewLikeRepository.findLikedReviewIds(VIEWER_ID, List.of(103L, 102L))).thenReturn(List.of(103L));
+        when(reviewLikeRepository.findLikeStats(VIEWER_ID, List.of(103L, 102L)))
+                .thenReturn(List.of(new ReviewLikeStats(103L, 5L, true)));
 
         FeedResponse response = reviewFeedService.getFeed(VIEWER_ID, null, 2);
 
@@ -78,8 +77,7 @@ class ReviewFeedServiceTest {
                 103L, pick, ReviewVisibility.PUBLIC, "사진 있음", List.of("https://img/a.jpg", "https://img/b.jpg"));
         Review noImage = ReviewFixtures.review(102L, pick, ReviewVisibility.PUBLIC, "사진 없음", List.of());
         when(reviewRepository.findPublicFeed(any(Pageable.class))).thenReturn(List.of(withImages, noImage));
-        when(reviewLikeRepository.countByReviewIds(List.of(103L, 102L))).thenReturn(List.of());
-        when(reviewLikeRepository.findLikedReviewIds(VIEWER_ID, List.of(103L, 102L))).thenReturn(List.of());
+        when(reviewLikeRepository.findLikeStats(VIEWER_ID, List.of(103L, 102L))).thenReturn(List.of());
 
         FeedResponse response = reviewFeedService.getFeed(VIEWER_ID, null, 20);
 
@@ -92,8 +90,7 @@ class ReviewFeedServiceTest {
     void returnsLastPageWithoutNextCursor() {
         Review last = ReviewFixtures.review(101L, pick, ReviewVisibility.PUBLIC, "첫째", List.of());
         when(reviewRepository.findPublicFeedBefore(eq(102L), any(Pageable.class))).thenReturn(List.of(last));
-        when(reviewLikeRepository.countByReviewIds(List.of(101L))).thenReturn(List.of());
-        when(reviewLikeRepository.findLikedReviewIds(VIEWER_ID, List.of(101L))).thenReturn(List.of());
+        when(reviewLikeRepository.findLikeStats(VIEWER_ID, List.of(101L))).thenReturn(List.of());
 
         FeedResponse response = reviewFeedService.getFeed(VIEWER_ID, 102L, 2);
 

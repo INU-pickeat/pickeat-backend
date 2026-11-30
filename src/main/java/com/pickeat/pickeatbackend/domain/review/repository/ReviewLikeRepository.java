@@ -29,15 +29,13 @@ public interface ReviewLikeRepository extends JpaRepository<ReviewLike, Long> {
     int deleteByReviewAndMember(@Param("reviewId") Long reviewId, @Param("memberId") Long memberId);
 
     @Query("""
-            SELECT new com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeCount(l.review.id, COUNT(l))
+            SELECT new com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeStats(
+                l.review.id, COUNT(l.review.id), COUNT(l.member.id) FILTER (WHERE l.member.id = :memberId) > 0)
             FROM ReviewLike l
             WHERE l.review.id IN :reviewIds
             GROUP BY l.review.id
             """)
-    List<ReviewLikeCount> countByReviewIds(@Param("reviewIds") Collection<Long> reviewIds);
-
-    @Query("SELECT l.review.id FROM ReviewLike l WHERE l.member.id = :memberId AND l.review.id IN :reviewIds")
-    List<Long> findLikedReviewIds(@Param("memberId") Long memberId, @Param("reviewIds") Collection<Long> reviewIds);
+    List<ReviewLikeStats> findLikeStats(@Param("memberId") Long memberId, @Param("reviewIds") Collection<Long> reviewIds);
 
     // 알림: 내 후기에 다른 사람이 누른 좋아요를 최신순으로 읽는다. 좋아요를 취소하면 알림도 사라진다.
     @Query("""

@@ -6,6 +6,8 @@ import com.pickeat.pickeatbackend.domain.review.dto.ReviewSummaryResponse;
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewSummaryResponse.KeywordCount;
 import com.pickeat.pickeatbackend.domain.review.entity.ReviewKeyword;
 import com.pickeat.pickeatbackend.domain.review.entity.SpendPerPerson;
+import com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeRepository;
+import com.pickeat.pickeatbackend.domain.review.repository.ReviewLikeStats;
 import com.pickeat.pickeatbackend.domain.review.repository.ReviewRepository;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewSummaryService;
 import java.util.List;
@@ -29,6 +31,9 @@ class ReviewKeywordQueryIntegrationTest {
 
     @Autowired
     private ReviewSummaryService reviewSummaryService;
+
+    @Autowired
+    private ReviewLikeRepository reviewLikeRepository;
 
     @Test
     @DisplayName("식당 후기 요약의 상위 키워드는 공개 후기만 세고, 한줄평은 본문 없는 최신 후기를 건너뛴다")
@@ -74,6 +79,26 @@ class ReviewKeywordQueryIntegrationTest {
             assertThat(review.getSortedKeywords()).containsExactly(ReviewKeyword.TASTY, ReviewKeyword.DOG_FRIENDLY);
             assertThat(review.getSpendPerPerson()).isEqualTo(SpendPerPerson.OVER_30000);
         });
+    }
+
+    @Test
+    @DisplayName("피드 좋아요 집계는 전체 건수와 조회자 여부를 반환하고 좋아요 없는 후기는 생략한다")
+    void findsFeedLikeStatsForViewer() {
+        Long viewer = insertMember();
+        Long other = insertMember();
+        Long restaurant = insertRestaurant();
+        Long likedByViewer = insertReview(other, restaurant, "PUBLIC", null);
+        Long likedByOther = insertReview(viewer, restaurant, "PUBLIC", null);
+        Long withoutLikes = insertReview(other, restaurant, "PUBLIC", null);
+        String insertLike = "INSERT INTO review_likes (review_id, member_id) VALUES (?, ?)";
+        jdbcTemplate.update(insertLike, likedByViewer, viewer);
+        jdbcTemplate.update(insertLike, likedByViewer, other);
+        jdbcTemplate.update(insertLike, likedByOther, other);
+
+        assertThat(reviewLikeRepository.findLikeStats(viewer, List.of(likedByViewer, likedByOther, withoutLikes)))
+                .containsExactlyInAnyOrder(
+                        new ReviewLikeStats(likedByViewer, 2, true),
+                        new ReviewLikeStats(likedByOther, 1, false));
     }
 
     private Long insertMember() {

@@ -97,11 +97,15 @@ public class AdminStatsService {
                     (SELECT count(*) FROM recommendation_sessions WHERE created_at >= ?),
                     (SELECT count(*) FROM recommendation_sessions s WHERE s.created_at >= ?
                        AND EXISTS (SELECT 1 FROM picks p WHERE p.recommendation_session_id = s.id)),
-                    (SELECT count(*) FROM picks WHERE selected_at >= ?),
-                    (SELECT count(*) FROM picks WHERE selected_at >= ? AND status <> 'CANCELED'),
-                    (SELECT count(*) FROM picks WHERE selected_at >= ? AND status = 'REVIEWED'),
+                    counts.total, counts.active, counts.reviewed,
                     (SELECT count(*) FROM recommendation_exclusions WHERE excluded_at >= ?),
                     (SELECT count(*) FROM review_likes WHERE created_at >= ?)
+                FROM (
+                    SELECT count(*) AS total,
+                           count(*) FILTER (WHERE status <> 'CANCELED') AS active,
+                           count(*) FILTER (WHERE status = 'REVIEWED') AS reviewed
+                    FROM picks WHERE selected_at >= ?
+                ) counts
                 """, (rs, rowNum) -> new AdminStats.Summary(
                 rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6),
                 rs.getLong(7), rs.getLong(8), rs.getLong(9), rs.getLong(10), rs.getLong(11), rs.getLong(12),
@@ -110,7 +114,7 @@ public class AdminStatsService {
                 shown.stream().filter(RestaurantShown::franchise).mapToLong(RestaurantShown::shown).sum(),
                 shown.stream().mapToLong(RestaurantShown::dateShown).sum(),
                 shown.stream().filter(RestaurantShown::franchise).mapToLong(RestaurantShown::dateShown).sum()
-        ), from, from, from, from, from, from, from, from, from, from);
+        ), from, from, from, from, from, from, from, from);
     }
 
     // 처음 노출된 1~5위 후보만 센다. 제외 후 대체로 올라온 6~10위는 노출 여부를 따로 저장하지 않는다.
