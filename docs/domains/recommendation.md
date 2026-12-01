@@ -94,6 +94,22 @@
 
 구현 당시의 판단과 결과다. 현재 규칙과 다르면 현재 규칙이 우선이다.
 
+### 혼밥 검색어 섞기 전후 측정 (2026-12-01)
+
+**이 값은 추천 API 결과가 아니라 Google 후보 단계에서 잰 값이다.** 추천 API는 DB에 쌓인 식당을 먼저 쓰고 같은 구역은 6시간 동안 Google을 다시 부르지 않아 같은 조건을 만들 수 없다. 그래서 서비스와 같은 `GooglePlacesClient` 코드로 Google 후보만 직접 받았다.
+
+**측정 조건 (측정 전에 정함)**
+- 지역: 혜화역 (37.5822, 127.0019), 강남역 (37.4979, 127.0276), 홍대입구역 (37.5572, 126.9245). 반경 1,000m. 동행 혼밥. 2026-11-09 실험과 같다.
+- 전: Nearby Search 1번. `includedPrimaryTypes` = 혼밥 장소 유형 7개(`ramen_restaurant`, `sushi_restaurant`, `japanese_curry_restaurant`, `tonkatsu_restaurant`, `hamburger_restaurant`, `noodle_shop`, `sandwich_shop`), 20개, 인기순.
+- 후: 전과 같은 Nearby 1번 + 검색어 "국밥"·"덮밥" Text Search 각 1번(20개, `openNow`, `minRating` 3.5, 반경을 감싸는 사각형). `place_id`로 중복 제거.
+- 호출 수: 지역당 전 1번 + 후 3번(전의 Nearby를 다시 부르지 않고 새로 3번) = 4번, 3개 지역 12번.
+- 유형: Google `primaryType`으로 센다(검색어가 아니라 실제 유형).
+- 주 지표: 중복 제거한 전체 후보의 유형 분포(가장 많은 유형과 개수, 유형 수).
+- 보조 지표: 전체 후보에서 무작위 20개 추출. **시드 1, 2, 3, 4, 5**(결과를 보기 전에 정함)로 각각 뽑아 "가장 많은 유형의 개수"와 "유형 수"의 평균과 범위. 추출은 `java.util.Random(seed)`로 섞은 뒤 앞 20개다. 후보가 20개 이하면 전부다.
+- 비용: 호출 수 × $0.04(Nearby·Text Search 모두 현재 필드 마스크 기준 Enterprise + Atmosphere, 1,000건당 $40).
+- 원본 응답은 `.local/measurements/`에 저장한다(Google 약관상 식당 정보는 저장소에 커밋하지 않는다). 이 문서에는 유형 목록만 남긴다.
+- 결과가 기대와 달라도 그대로 남긴다. 11-09 수치(홍대 라멘 13/20)와 다르게 나와도 오늘 잰 값을 쓴다.
+
 ### 추천 주차 조건 구현 결과 (2026-11-03)
 
 - Google Nearby Search 필드 마스크(`GooglePlacesClient.FIELD_MASK`)에 `places.parkingOptions`를 더했다. 연락처 백필(`CONTACT_FIELD_MASK`)은 SKU가 바뀌므로 그대로 둔다.
