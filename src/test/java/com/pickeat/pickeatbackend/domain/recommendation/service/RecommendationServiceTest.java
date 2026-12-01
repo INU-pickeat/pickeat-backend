@@ -303,7 +303,7 @@ class RecommendationServiceTest {
 
         recommendationService.recommend(request(CompanionType.DATE), 1L);
 
-        verify(restaurantService).upsertFromGoogle(place);
+        verify(restaurantService).upsertFromGoogle(place, null);
     }
 
     @Test
@@ -324,7 +324,7 @@ class RecommendationServiceTest {
 
         verify(googlePlacesClient, org.mockito.Mockito.times(2)).findNearbyRestaurants(
                 eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet());
-        verify(restaurantService).upsertFromGoogle(duplicate);
+        verify(restaurantService).upsertFromGoogle(duplicate, null);
     }
 
     @Test
@@ -344,8 +344,21 @@ class RecommendationServiceTest {
 
         verify(googlePlacesClient, org.mockito.Mockito.atLeastOnce())
                 .searchText(eq(37.5), eq(127.0), eq(1000.0), anyString());
-        verify(restaurantService, times(1)).upsertFromGoogle(ramen);
-        verify(restaurantService, times(1)).upsertFromGoogle(gukbap);
+        verify(restaurantService, times(1)).upsertFromGoogle(ramen, null);
+        verify(restaurantService, times(1)).upsertFromGoogle(eq(gukbap), org.mockito.ArgumentMatchers.notNull());
+    }
+
+    @Test
+    @DisplayName("보충할 카테고리와 겹치는 검색어가 없으면(카페만 고른 혼밥) 검색어 검색을 하지 않는다")
+    void skipsKeywordSearchWhenNoKeywordMatchesCategories() {
+        stubPersistence();
+        stubEmptyGoogleSearch();
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of());
+
+        recommendationService.recommend(new RecommendationRequest(
+                Set.of(FoodCategory.CAFE_DESSERT), CompanionType.SOLO, null, 37.5, 127.0, null), 1L);
+
+        verify(googlePlacesClient, never()).searchText(anyDouble(), anyDouble(), anyDouble(), anyString());
     }
 
     @Test
@@ -687,7 +700,7 @@ class RecommendationServiceTest {
 
         recommendationService.recommend(request(CompanionType.DATE), 1L);
 
-        verify(restaurantService).upsertFromGoogle(place);
+        verify(restaurantService).upsertFromGoogle(place, null);
         verify(restaurantRepository, times(2)).findWithinRadius(37.5, 127.0, 1000.0);
     }
 

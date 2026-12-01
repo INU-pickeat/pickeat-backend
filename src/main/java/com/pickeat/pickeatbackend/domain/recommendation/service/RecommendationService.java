@@ -18,6 +18,7 @@ import com.pickeat.pickeatbackend.domain.restaurant.entity.FoodCategory;
 import com.pickeat.pickeatbackend.domain.restaurant.entity.Restaurant;
 import com.pickeat.pickeatbackend.domain.restaurant.repository.RestaurantCandidate;
 import com.pickeat.pickeatbackend.domain.restaurant.repository.RestaurantRepository;
+import com.pickeat.pickeatbackend.domain.restaurant.service.FoodCategoryNameOverride.Categories;
 import com.pickeat.pickeatbackend.domain.restaurant.service.FranchiseBrands;
 import com.pickeat.pickeatbackend.domain.restaurant.service.OpeningHours;
 import com.pickeat.pickeatbackend.domain.restaurant.service.RestaurantService;
@@ -62,9 +63,24 @@ public class RecommendationService {
 
     // 장소 유형만으로 찾으면 한 유형으로 쏠리고(홍대 혼밥 라멘 13/20, 2026-11-09) 국밥·덮밥처럼 유형이 없는
     // 메뉴는 안 나온다. 보충할 때 이 검색어 중 1~2개를 랜덤으로 골라 Text Search를 더한다(2026-11-09 결정).
+    // 검색어마다 카테고리를 둔다. 보충할 카테고리와 겹치는 검색어만 검색하고(카페만 고른 혼밥은 검색하지 않음),
+    // Google이 일반 유형(restaurant)만 준 식당은 이 카테고리로 저장한다. 덮밥은 한식·일식 둘 다(2026-12-01).
     // 다른 동행 목록은 아직 정하지 않았다.
-    static final Map<CompanionType, List<String>> SEARCH_KEYWORDS = Map.of(
-            CompanionType.SOLO, List.of("국밥", "덮밥"));
+    static final Map<CompanionType, List<SearchKeyword>> SEARCH_KEYWORDS = Map.of(
+            CompanionType.SOLO, List.of(
+                    new SearchKeyword("국밥", new Categories(FoodCategory.KOREAN, null)),
+                    new SearchKeyword("덮밥", new Categories(FoodCategory.KOREAN, FoodCategory.JAPANESE))));
+
+    record SearchKeyword(String text, Categories categories) {
+        boolean matchesAny(Set<FoodCategory> foodCategories) {
+            return foodCategories.contains(categories.primary())
+                    || (categories.secondary() != null && foodCategories.contains(categories.secondary()));
+        }
+    }
+
+    // Google 보충 결과. 검색어로 찾은 식당은 그 검색어의 카테고리를 함께 넘긴다(장소 유형 검색이면 null).
+    private record FoundPlace(GooglePlaceResponse place, Categories searchCategories) {
+    }
 
     // 같은 구역·카테고리를 최근에 Google로 보충했는지 기억한다. 식당이 원래 적은 구역에서 요청마다
     // Google을 다시 부르지 않기 위한 것이다. 키는 "카테고리:위도*100:경도*100"(약 1km 격자).
@@ -90,8 +106,8 @@ public class RecommendationService {
         Set<FoodCategory> categoriesToFill = categoriesToFill(request, candidates, radiusMeters);
         if (!categoriesToFill.isEmpty()) {
             Set<String> includedTypes = FoodCategory.toGooglePrimaryTypes(categoriesToFill);
-            findGooglePlaces(request, radiusMeters, includedTypes, ThreadLocalRandom.current())
-                    .forEach(restaurantService::upsertFromGoogle);
+            findGooglePlaces(request, radiusMeters, includedTypes, categoriesToFill, ThreadLocalRandom.current())
+                    .forEach(found -> restaurantService.upsertFromGoogle(found.place(), found.searchCategories()));
             Instant now = Instant.now();
             categoriesToFill.forEach(category -> lastGoogleFillAt.put(fillKey(request, category, radiusMeters), now));
             candidates = findValidCandidates(request, radiusMeters);
@@ -208,32 +224,33 @@ public class RecommendationService {
         return candidates.stream().filter(candidate -> candidate.getResultRank() <= TOP_RESULT_COUNT).toList();
     }
 
-    // ponytail: 검색어 결과는 요청 카테고리와 상관없이 받는다(예: 카페만 고른 혼밥도 국밥을 검색). 합친 뒤 DB 재조회의
-    // 카테고리 필터가 거른다. 호출이 아까우면 검색어마다 카테고리를 붙여 요청 카테고리와 겹칠 때만 검색한다.
-    private List<GooglePlaceResponse> findGooglePlaces(
-            RecommendationRequest request, double radiusMeters, Set<String> includedTypes, RandomGenerator random) {
+    private List<FoundPlace> findGooglePlaces(RecommendationRequest request, double radiusMeters,
+            Set<String> includedTypes, Set<FoodCategory> categoriesToFill, RandomGenerator random) {
         List<String> types = new ArrayList<>(includedTypes);
-        Map<String, GooglePlaceResponse> uniquePlaces = new LinkedHashMap<>();
+        Map<String, FoundPlace> uniquePlaces = new LinkedHashMap<>();
         for (int start = 0; start < types.size(); start += 50) {
             Set<String> batch = Set.copyOf(types.subList(start, Math.min(start + 50, types.size())));
             googlePlacesClient.findNearbyRestaurants(
                             request.latitude(), request.longitude(), radiusMeters,
                             GooglePlacesClient.RankPreference.POPULARITY, batch)
-                    .forEach(place -> uniquePlaces.putIfAbsent(place.id(), place));
+                    .forEach(place -> uniquePlaces.putIfAbsent(place.id(), new FoundPlace(place, null)));
         }
-        for (String keyword : pickKeywords(SEARCH_KEYWORDS.getOrDefault(request.companionType(), List.of()), random)) {
-            googlePlacesClient.searchText(request.latitude(), request.longitude(), radiusMeters, keyword)
-                    .forEach(place -> uniquePlaces.putIfAbsent(place.id(), place));
+        List<SearchKeyword> keywords = SEARCH_KEYWORDS.getOrDefault(request.companionType(), List.of()).stream()
+                .filter(keyword -> keyword.matchesAny(categoriesToFill))
+                .toList();
+        for (SearchKeyword keyword : pickKeywords(keywords, random)) {
+            googlePlacesClient.searchText(request.latitude(), request.longitude(), radiusMeters, keyword.text())
+                    .forEach(place -> uniquePlaces.putIfAbsent(place.id(), new FoundPlace(place, keyword.categories())));
         }
         return List.copyOf(uniquePlaces.values());
     }
 
     // 검색어 목록에서 1~2개를 랜덤으로 고른다. 목록이 비면 고르지 않는다.
-    static List<String> pickKeywords(List<String> keywords, RandomGenerator random) {
+    static <T> List<T> pickKeywords(List<T> keywords, RandomGenerator random) {
         if (keywords.isEmpty()) {
             return List.of();
         }
-        List<String> shuffled = new ArrayList<>(keywords);
+        List<T> shuffled = new ArrayList<>(keywords);
         Collections.shuffle(shuffled, random);
         int count = Math.min(shuffled.size(), 1 + random.nextInt(2));
         return List.copyOf(shuffled.subList(0, count));

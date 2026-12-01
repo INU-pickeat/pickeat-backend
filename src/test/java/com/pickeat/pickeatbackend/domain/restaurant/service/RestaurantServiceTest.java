@@ -215,6 +215,23 @@ class RestaurantServiceTest {
     }
 
     @Test
+    @DisplayName("검색어로 찾은 식당이 일반 유형뿐이면 검색어 카테고리로 저장하고, 구체 유형이 있으면 그 유형을 따른다")
+    void usesSearchKeywordCategoriesOnlyWhenGoogleTypeIsGeneric() {
+        when(restaurantRepository.findByGooglePlaceId("place-1")).thenReturn(Optional.empty());
+        when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        FoodCategoryNameOverride.Categories donburi =
+                new FoodCategoryNameOverride.Categories(FoodCategory.KOREAN, FoodCategory.JAPANESE);
+
+        Restaurant generic = restaurantService.upsertFromGoogle(place("restaurant", 4.5), donburi);
+        Restaurant specific = restaurantService.upsertFromGoogle(place("ramen_restaurant", 4.5), donburi);
+
+        assertThat(generic.getFoodCategory()).isEqualTo(FoodCategory.KOREAN);
+        assertThat(generic.getSecondaryFoodCategory()).isEqualTo(FoodCategory.JAPANESE);
+        assertThat(specific.getFoodCategory()).isEqualTo(FoodCategory.JAPANESE);
+        assertThat(specific.getSecondaryFoodCategory()).isNull();
+    }
+
+    @Test
     @DisplayName("신규 식당이면 새로 생성해서 저장한다")
     void createsNewRestaurantWhenNotExisting() {
         when(restaurantRepository.findByGooglePlaceId("place-1")).thenReturn(Optional.empty());

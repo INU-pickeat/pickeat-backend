@@ -163,6 +163,8 @@
 **운영 코드 변경 (이번 PR)**
 - `GooglePlacesClient.searchText()`: Text Search(사각형 범위, `openNow`, `minRating` 3.5, 20개). 필드 마스크가 Nearby와 같아 같은 과금 등급이다. 호출 수는 `google.places.calls{api=text_search}`로 세고 관리자 운영 상태 화면에 $40/1,000건으로 표시한다.
 - `RecommendationService`: Google 보충 때 동행 검색어 목록(`SEARCH_KEYWORDS`, 지금은 혼밥 국밥·덮밥만)에서 1~2개를 랜덤으로 골라 Text Search를 더하고 `place_id`로 중복을 제거한다. DB 우선 조회·쿨다운·점수·응답 형식은 그대로다.
+- 검색어마다 카테고리를 둔다(국밥 한식, 덮밥 한식+일식). 보충할 카테고리와 겹치는 검색어만 검색해서 카페만 고른 혼밥은 Text Search를 하지 않는다.
+- Google이 일반 유형(`restaurant`)만 주고 이름 보정 키워드도 없는 식당은 찾은 검색어의 카테고리로 저장한다(`RestaurantService.upsertFromGoogle(place, searchCategories)`). 이게 없으면 카테고리가 비어 추천 필터를 통과하지 못한다. 측정 데이터로 세면 검색어로만 새로 찾은 식당 중 홍대 9/40, 혜화 6/38, 강남 4/39가 이 경우였다. 덮밥은 규동·카이센동(일식)과 제육덮밥(한식)이 섞여 두 카테고리 요청에 모두 나오게 했다.
 - 하지 않은 것: 식당 DB 제거, 동행별 장소 유형 묶음, 세션 20개 랜덤, 데이트 등 다른 동행 검색어.
 
 ### 추천 주차 조건 구현 결과 (2026-11-03)
