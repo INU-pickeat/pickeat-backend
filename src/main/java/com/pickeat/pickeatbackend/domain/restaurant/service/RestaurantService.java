@@ -53,6 +53,12 @@ public class RestaurantService {
 
     @Transactional
     public Restaurant upsertFromGoogle(GooglePlaceResponse place) {
+        return upsertFromGoogle(place, null);
+    }
+
+    // searchCategories: 검색어로 찾은 식당이면 그 검색어의 카테고리(국밥 → 한식). Google이 일반 유형(restaurant)만 주고
+    // 이름 보정 키워드도 없으면 이 카테고리로 저장한다. 없으면 카테고리가 비어 추천 필터를 통과하지 못한다.
+    public Restaurant upsertFromGoogle(GooglePlaceResponse place, FoodCategoryNameOverride.Categories searchCategories) {
         Restaurant restaurant = restaurantRepository.findByGooglePlaceId(place.id())
                 .orElseGet(() -> Restaurant.builder()
                         .dataProvider(DataProvider.GOOGLE)
@@ -66,9 +72,12 @@ public class RestaurantService {
         // 없으면 Google 유형을 따르고, Google이 유형을 못 주거나 매핑이 안 되면 기존 분류를 유지한다.
         Optional<FoodCategoryNameOverride.Categories> nameOverride =
                 FoodCategoryNameOverride.find(place.displayName().text());
-        FoodCategory foodCategory = nameOverride.map(FoodCategoryNameOverride.Categories::primary)
-                .or(() -> FoodCategory.fromGooglePrimaryType(place.primaryType()))
-                .orElse(restaurant.getFoodCategory());
+        Optional<FoodCategory> googleCategory = FoodCategory.fromGooglePrimaryType(place.primaryType());
+        boolean useSearchCategories = searchCategories != null && nameOverride.isEmpty() && googleCategory.isEmpty();
+        FoodCategory foodCategory = useSearchCategories ? searchCategories.primary()
+                : nameOverride.map(FoodCategoryNameOverride.Categories::primary)
+                        .or(() -> googleCategory)
+                        .orElse(restaurant.getFoodCategory());
         BigDecimal rating = place.rating() == null ? null : BigDecimal.valueOf(place.rating());
         GooglePlaceResponse.PriceRange priceRange = place.priceRange();
         BigDecimal priceStart = priceRange == null || priceRange.startPrice() == null
@@ -97,7 +106,8 @@ public class RestaurantService {
                 place.allowsDogs()
         );
         restaurant.updateSecondaryFoodCategory(
-                nameOverride.map(FoodCategoryNameOverride.Categories::secondary).orElse(null));
+                useSearchCategories ? searchCategories.secondary()
+                        : nameOverride.map(FoodCategoryNameOverride.Categories::secondary).orElse(null));
         restaurant.updateOpeningHours(OpeningHours.toWeekMinutes(place.regularOpeningHours()));
         restaurant.updateContactFromGoogle(
                 place.nationalPhoneNumber(), OpeningHours.toText(place.regularOpeningHours()));
