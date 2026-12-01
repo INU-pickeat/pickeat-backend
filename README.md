@@ -134,6 +134,8 @@ EC2 최초 설정, GitHub Secrets, systemd, 헬스체크와 롤백 절차는 [`d
 
 제품·기술 결정은 도메인별로 [`docs/domains/`](docs/domains/)에 기록합니다.
 
+추천 후보의 유형 쏠림은 `./gradlew measureCandidates`로 다시 잴 수 있습니다. 기본은 커밋된 스냅숏만 읽는 재현 모드(Google 호출 0번)이고, `-Plive=true`일 때만 실제로 호출합니다. 사용법은 [`docs/measurements/`](docs/measurements/README.md)에 있습니다.
+
 ## 브랜치 / PR 전략
 
 브랜치, 커밋, PR, 병합 규칙의 정본은 [docs/development-cycle.md](docs/development-cycle.md)입니다.

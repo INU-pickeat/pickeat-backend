@@ -34,6 +34,7 @@ public class GooglePlacesClient {
     // 관리자 운영 상태 화면이 호출 수 × 단가로 비용을 환산한다(AdminSystemService). 과금 단위(SKU)마다 하나씩 센다.
     public static final String CALLS_METRIC = "google.places.calls";
     public static final String NEARBY_SEARCH = "nearby_search";
+    public static final String TEXT_SEARCH = "text_search";
     public static final String PHOTO_DETAILS = "photo_details";
     public static final String PHOTO_MEDIA = "photo_media";
     public static final String CONTACT_DETAILS = "contact_details";
@@ -103,6 +104,50 @@ public class GooglePlacesClient {
             .body(NearbyResponse.class);
 
         // 정상 빈 JSON과 통신/응답 오류를 구분한다. 재시도나 DB 대체 조회는 하지 않는다.
+        if (response == null) {
+            throw new IllegalStateException("Google Places 응답 본문이 없습니다.");
+        }
+        return response.places() == null ? List.of() : List.copyOf(response.places());
+    }
+
+    // 검색어로 식당을 찾는다. 장소 유형이 없는 메뉴(국밥·덮밥)를 후보에 넣기 위한 것이다.
+    // Text Search는 원 범위를 지원하지 않아 반경을 감싸는 사각형으로 요청한다(모서리는 반경 밖일 수 있다).
+    // 영업 중·평점 3.5 이상은 Google에서 먼저 거른다. 필드 마스크가 Nearby와 같아 과금 등급도 같다.
+    public List<GooglePlaceResponse> searchText(double latitude, double longitude, double radiusMeters, String query) {
+        if (!Double.isFinite(latitude) || latitude < -90 || latitude > 90
+            || !Double.isFinite(longitude) || longitude < -180 || longitude > 180) {
+            throw new IllegalArgumentException("유효한 위도와 경도가 필요합니다.");
+        }
+        if (query == null || query.isBlank()) {
+            throw new IllegalArgumentException("검색어가 필요합니다.");
+        }
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalStateException("GOOGLE_PLACES_API_KEY 설정이 필요합니다.");
+        }
+
+        double latDelta = radiusMeters / 111_000.0;
+        double lngDelta = latDelta / Math.cos(Math.toRadians(latitude));
+        Map<String, Object> request = Map.of(
+            "textQuery", query,
+            "pageSize", 20,
+            "languageCode", "ko",
+            "openNow", true,
+            "minRating", 3.5,
+            "locationRestriction", Map.of("rectangle", Map.of(
+                "low", Map.of("latitude", latitude - latDelta, "longitude", longitude - lngDelta),
+                "high", Map.of("latitude", latitude + latDelta, "longitude", longitude + lngDelta)
+            ))
+        );
+
+        count(TEXT_SEARCH);
+        NearbyResponse response = restClient.post()
+            .uri("/v1/places:searchText")
+            .header("X-Goog-Api-Key", apiKey)
+            .header("X-Goog-FieldMask", FIELD_MASK)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request)
+            .retrieve()
+            .body(NearbyResponse.class);
         if (response == null) {
             throw new IllegalStateException("Google Places 응답 본문이 없습니다.");
         }

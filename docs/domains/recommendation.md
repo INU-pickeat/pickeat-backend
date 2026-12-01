@@ -6,7 +6,7 @@
 
 ### 추천 구조 개편 결정: 식당 DB 제거 + 실시간 검색 + 랜덤 추천 (2026-11-09, 구현 전)
 
-결정만 했고 아직 구현하지 않았다. 구현하면 "Google 보충", "추천 기본 정책"의 DB 조회·점수 정렬 내용을 이 결정으로 바꾼다.
+2026-12-01에 "검색어 섞기" 중 혼밥 검색어만 먼저 넣었다(아래 "혼밥 검색어 섞기 전후 측정"). 나머지는 아직 구현하지 않았다. 구현하면 "Google 보충", "추천 기본 정책"의 DB 조회·점수 정렬 내용을 이 결정으로 바꾼다.
 
 **배경**
 - Google Maps Platform 약관상 저장할 수 있는 건 `place_id`(영구)와 좌표(30일)뿐이다. 지금은 이름·주소·평점·가격·영업시간·전화번호·적합도·주차를 `restaurants`에 기한 없이 저장한다(DB 우선 조회 + 부족할 때 Google 보충 후 upsert). 약관 위반이고 API 키 정지 위험이 있다.
@@ -109,6 +109,61 @@
 - 비용: 호출 수 × $0.04(Nearby·Text Search 모두 현재 필드 마스크 기준 Enterprise + Atmosphere, 1,000건당 $40).
 - 원본 응답은 `.local/measurements/`에 저장한다(Google 약관상 식당 정보는 저장소에 커밋하지 않는다). 이 문서에는 유형 목록만 남긴다.
 - 결과가 기대와 달라도 그대로 남긴다. 11-09 수치(홍대 라멘 13/20)와 다르게 나와도 오늘 잰 값을 쓴다.
+
+**결과 (2026-12-01, Google 호출 12번, 약 $0.48)**
+
+주 지표: 중복 제거한 전체 후보의 유형 분포
+
+| 지역 | 단계 | 호출(추천 1회당 비용) | 후보(중복 제거) | 가장 많은 유형 | 유형 수 | 1km 원 밖 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 홍대 | 전 | 1번 ($0.04) | 20 | ramen_restaurant 13 (65%) | 4 | 0 |
+| 홍대 | 후 | 3번 ($0.12) | 60 | restaurant 16 (27%) · 라멘 14 (23%) | 8 | 8 |
+| 혜화 | 전 | 1번 ($0.04) | 20 | sushi_restaurant 5 (25%) | 7 | 0 |
+| 혜화 | 후 | 3번 ($0.12) | 58 | restaurant 15 (26%) | 11 | 8 |
+| 강남 | 전 | 1번 ($0.04) | 20 | ramen_restaurant 5 · sushi_restaurant 5 (25%) | 6 | 0 |
+| 강남 | 후 | 3번 ($0.12) | 59 | restaurant 17 (29%) | 11 | 4 |
+
+보조 지표: 전체 후보에서 무작위 20개(시드 1~5)
+
+| 지역 | 단계 | 가장 많은 유형의 개수 평균 (범위) | 유형 수 평균 (범위) |
+| --- | --- | --- | --- |
+| 홍대 | 전 | 13.0 (13~13) | 4.0 (4~4) |
+| 홍대 | 후 | 6.4 (5~8) | 6.6 (5~8) |
+| 혜화 | 전 | 5.0 (5~5) | 7.0 (7~7) |
+| 혜화 | 후 | 5.6 (4~7) | 7.8 (6~9) |
+| 강남 | 전 | 5.0 (5~5) | 6.0 (6~6) |
+| 강남 | 후 | 5.0 (4~6) | 7.8 (7~9) |
+
+전은 후보가 20개뿐이라 시드와 관계없이 전부 뽑혀 값이 같다.
+
+원본 유형 목록 (호출별, `primaryType`: 개수)
+- 홍대 Nearby(전·후 같은 20곳): ramen_restaurant 13, tonkatsu_restaurant 4, sandwich_shop 2, hamburger_restaurant 1
+- 홍대 "국밥": restaurant 10, korean_restaurant 10 / "덮밥": japanese_restaurant 11, restaurant 6, fusion_restaurant 2, ramen_restaurant 1
+- 혜화 Nearby(전·후 같은 20곳): sushi_restaurant 5, tonkatsu_restaurant 4, hamburger_restaurant 4, noodle_shop 3, ramen_restaurant 2, japanese_curry_restaurant 1, sandwich_shop 1
+- 혜화 "국밥": korean_restaurant 12, restaurant 8 / "덮밥": restaurant 7, japanese_restaurant 6, sushi_restaurant 3, ramen_restaurant 2, dumpling_restaurant 1, korean_restaurant 1
+- 강남 Nearby(전·후 같은 20곳): sushi_restaurant 5, ramen_restaurant 5, hamburger_restaurant 4, sandwich_shop 4, noodle_shop 1, tonkatsu_restaurant 1
+- 강남 "국밥": restaurant 11, korean_restaurant 9 / "덮밥": japanese_restaurant 8, restaurant 6, korean_restaurant 2, fusion_restaurant 1, sushi_restaurant 1, seafood_restaurant 1, ramen_restaurant 1
+- 중복: 홍대 0곳, 혜화 2곳, 강남 1곳
+
+**해석**
+- 홍대 쏠림은 줄었다. 전체 후보에서 라멘 비중이 65%(13/20)에서 23%(14/60)로, 무작위 20개 기준 가장 많은 유형이 13개에서 평균 6.4개(5~8)로 내려갔다. 유형 수는 4 → 8.
+- 원래 쏠림이 작던 혜화·강남은 가장 많은 유형의 개수가 거의 그대로다(무작위 20개 평균 5.0 → 5.6, 5.0 → 5.0). 유형 수는 7 → 11, 6 → 11로 늘었다.
+- 검색어를 더한 뒤 가장 많은 유형은 세 지역 모두 일반 유형 `restaurant`(26~29%)다. 국밥·덮밥집 상당수가 구체 유형 없이 잡히기 때문이다. 그래서 "유형 수"는 실제 메뉴 종류를 적게 센 값이다. 결과를 좋게 보이려고 `restaurant`를 빼고 다시 세지는 않았다.
+- 홍대 전 수치는 11-09와 같다(라멘 13/20). Nearby 결과는 전·후 두 번 호출에서 세 지역 모두 같은 20곳이었다. 차이는 전부 검색어 검색에서 나왔다.
+- 비용: 추천 1회의 Google 보충 호출이 1번에서 최대 3번($0.04 → $0.12)으로 늘었다. 운영 코드는 검색어를 1~2개 랜덤으로 고르므로 2~3번($0.08~$0.12)이다. 쏠림을 줄인 대가로 호출 비용이 2~3배가 됐다.
+- Text Search는 사각형 범위라 후보의 7~14%(4~8곳)가 1km 원 밖이다. 운영에서는 저장 후 DB 반경 조회가 이들을 거른다.
+
+**측정 범위와 한계**
+- 측정의 Nearby는 11-09 실험의 혼밥 유형 7개다. 운영 코드의 Nearby는 동행이 아니라 요청 음식 카테고리의 유형으로 요청한다. 이번에 운영에 넣은 것은 검색어 검색뿐이다.
+- 운영 추천 결과(상위 5개)는 이 후보가 DB에 저장된 뒤 카테고리·영업시간·가격 필터와 점수 정렬을 거친다. 이 표는 그 앞 단계다.
+- 재현: `./gradlew measureCandidates -Psnapshot=2026-12-01-solo`(Google 호출 0번)로 위 표가 그대로 나온다. 하네스 사용법은 [measurements/README.md](../measurements/README.md).
+- 커밋한 스냅숏(`docs/measurements/snapshots/2026-12-01-solo/`)에는 `place_id`·`primaryType`·반경 안 여부만 있다(약관상 장소 정보는 커밋하지 않음). 이름까지 담긴 전체 응답은 측정자 로컬 `.local/measurements/`에만 있다.
+- 실제 호출은 12번이었다. 전·후 Nearby를 따로 불렀는데 세 지역 모두 같은 20곳(`place_id` 동일)이라 스냅숏에는 Nearby 1번만 남겼다(지역당 3번, 9번).
+
+**운영 코드 변경 (이번 PR)**
+- `GooglePlacesClient.searchText()`: Text Search(사각형 범위, `openNow`, `minRating` 3.5, 20개). 필드 마스크가 Nearby와 같아 같은 과금 등급이다. 호출 수는 `google.places.calls{api=text_search}`로 세고 관리자 운영 상태 화면에 $40/1,000건으로 표시한다.
+- `RecommendationService`: Google 보충 때 동행 검색어 목록(`SEARCH_KEYWORDS`, 지금은 혼밥 국밥·덮밥만)에서 1~2개를 랜덤으로 골라 Text Search를 더하고 `place_id`로 중복을 제거한다. DB 우선 조회·쿨다운·점수·응답 형식은 그대로다.
+- 하지 않은 것: 식당 DB 제거, 동행별 장소 유형 묶음, 세션 20개 랜덤, 데이트 등 다른 동행 검색어.
 
 ### 추천 주차 조건 구현 결과 (2026-11-03)
 

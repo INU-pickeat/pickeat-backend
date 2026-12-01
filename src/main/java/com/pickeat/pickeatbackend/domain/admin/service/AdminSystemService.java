@@ -5,6 +5,7 @@ import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesCl
 import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.NEARBY_SEARCH;
 import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.PHOTO_DETAILS;
 import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.PHOTO_MEDIA;
+import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.TEXT_SEARCH;
 
 import com.pickeat.pickeatbackend.domain.admin.dto.AdminSystemStatus;
 import com.pickeat.pickeatbackend.global.exception.RecentErrors;
@@ -39,6 +40,7 @@ public class AdminSystemService {
     // 사진 이름 조회(photos 필드만 요청)는 Place Details Essentials (IDs Only) 등급이라 0으로 본다.
     private static final List<GoogleSku> GOOGLE_SKUS = List.of(
             new GoogleSku(NEARBY_SEARCH, "Nearby Search Enterprise + Atmosphere (추천 보충)", 40.0),
+            new GoogleSku(TEXT_SEARCH, "Text Search Enterprise + Atmosphere (혼밥 검색어)", 40.0),
             new GoogleSku(PHOTO_DETAILS, "Place Details IDs Only (사진 이름)", 0.0),
             new GoogleSku(PHOTO_MEDIA, "Place Photo (사진 주소)", 7.0),
             new GoogleSku(CONTACT_DETAILS, "Place Details Enterprise (연락처 백필)", 20.0)

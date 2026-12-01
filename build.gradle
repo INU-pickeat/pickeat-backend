@@ -65,3 +65,28 @@ tasks.named('test') {
 tasks.named('bootJar') {
     archiveFileName = 'pick-eat-backend.jar'
 }
+
+// 추천 후보 측정 하네스(src/measure). 운영 코드·기본 테스트와 분리해 ./gradlew test는 Google을 부르지 않는다.
+// 사용법: docs/measurements/README.md
+sourceSets {
+    measure {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+tasks.register('measureCandidates', JavaExec) {
+    group = 'verification'
+    description = 'Google 추천 후보의 유형 분포를 잰다. 기본은 저장본 재현(호출 0번), -Plive=true면 실제 호출.'
+    classpath = sourceSets.measure.runtimeClasspath
+    mainClass = 'com.pickeat.pickeatbackend.measure.CandidateMeasurement'
+    workingDir = rootDir
+    args = [
+        "region=${findProperty('region') ?: 'all'}",
+        "companion=${findProperty('companion') ?: 'solo'}",
+        "snapshot=${findProperty('snapshot') ?: ''}",
+        "live=${findProperty('live') ?: 'false'}",
+        "keyFile=${findProperty('keyFile') ?: '.local/google-key'}",
+        "maxCalls=${findProperty('maxCalls') ?: ''}"
+    ]
+}
