@@ -1,0 +1,19 @@
+{
+  "radiusMeters": 1000,
+  "maxCalls": 30,
+  "usdPerCall": 0.04,
+  "sampleSize": 20,
+  "seeds": [1, 2, 3, 4, 5],
+  "regions": {
+    "hongdae": {"name": "홍대입구역", "latitude": 37.5572, "longitude": 126.9245},
+    "hyehwa": {"name": "혜화역", "latitude": 37.5822, "longitude": 127.0019},
+    "gangnam": {"name": "강남역", "latitude": 37.4979, "longitude": 127.0276}
+  },
+  "companions": {
+    "solo": {
+      "types": ["ramen_restaurant", "sushi_restaurant", "japanese_curry_restaurant", "tonkatsu_restaurant",
+                "hamburger_restaurant", "noodle_shop", "sandwich_shop"],
+      "keywords": ["국밥", "덮밥"]
+    }
+  }
+}

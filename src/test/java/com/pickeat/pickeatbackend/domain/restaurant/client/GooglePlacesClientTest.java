@@ -346,4 +346,31 @@ class GooglePlacesClientTest {
         assertThat(registry.find(GooglePlacesClient.CALLS_METRIC).tag("api", GooglePlacesClient.NEARBY_SEARCH)
             .counter().count()).isEqualTo(1.0);
     }
+
+    @Test
+    @DisplayName("검색어 Text Search는 반경을 감싸는 사각형·영업 중·평점 3.5 이상으로 요청하고 호출 수를 센다")
+    void searchesTextWithinBoundingRectangle() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        GooglePlacesClient counted = new GooglePlacesClient(builder, "test-key", registry);
+        mock.expect(requestTo("https://places.googleapis.com/v1/places:searchText"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header("X-Goog-FieldMask", GooglePlacesClient.FIELD_MASK))
+            .andExpect(jsonPath("$.textQuery").value("국밥"))
+            .andExpect(jsonPath("$.pageSize").value(20))
+            .andExpect(jsonPath("$.openNow").value(true))
+            .andExpect(jsonPath("$.minRating").value(3.5))
+            .andExpect(jsonPath("$.locationRestriction.rectangle.low.latitude").value(37.0 - 1000 / 111_000.0))
+            .andExpect(jsonPath("$.locationRestriction.rectangle.high.latitude").value(37.0 + 1000 / 111_000.0))
+            .andRespond(withSuccess("{\"places\":[{\"id\":\"p1\",\"primaryType\":\"korean_restaurant\"}]}",
+                MediaType.APPLICATION_JSON));
+
+        var places = counted.searchText(37.0, 127.0, 1000.0, "국밥");
+
+        assertThat(places).extracting(GooglePlaceResponse::id).containsExactly("p1");
+        assertThat(registry.find(GooglePlacesClient.CALLS_METRIC).tag("api", GooglePlacesClient.TEXT_SEARCH)
+            .counter().count()).isEqualTo(1.0);
+        mock.verify();
+    }
 }

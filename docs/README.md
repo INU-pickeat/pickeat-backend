@@ -14,6 +14,7 @@
 | [development-cycle.md](development-cycle.md) | 브랜치, 커밋, PR, 병합 절차의 정본 |
 | [quality-gates.md](quality-gates.md) | PR 전 확인 기준 |
 | [domains/](domains/) | 도메인별 현재 규칙과 결정 기록: [restaurant](domains/restaurant.md) · [recommendation](domains/recommendation.md) · [pick](domains/pick.md) · [review](domains/review.md) · [discovery](domains/discovery.md) · [member](domains/member.md) · [admin](domains/admin.md) |
+| [measurements/](measurements/README.md) | 추천 후보 측정 하네스(`./gradlew measureCandidates`) 사용법, 조건 파일, 측정 스냅숏 |
 | [progress.md](progress.md) | 다음 작업 순서, 구현 현황 체크리스트, 운영 장애 기록 |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | EC2 배포, 환경변수, 롤백 |
 | [OPERATIONS.md](OPERATIONS.md) | 운영 중 수동 작업(식당 신고 검토 등) |

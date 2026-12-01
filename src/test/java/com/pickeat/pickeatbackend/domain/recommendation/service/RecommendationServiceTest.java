@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -38,6 +39,7 @@ import com.pickeat.pickeatbackend.global.exception.BusinessException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -323,6 +325,60 @@ class RecommendationServiceTest {
         verify(googlePlacesClient, org.mockito.Mockito.times(2)).findNearbyRestaurants(
                 eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet());
         verify(restaurantService).upsertFromGoogle(duplicate);
+    }
+
+    @Test
+    @DisplayName("혼밥 Google 보충은 장소 유형 검색에 검색어 검색을 더하고 장소 ID 중복을 제거한다")
+    void addsSoloKeywordSearchToGoogleFill() {
+        stubPersistence();
+        GooglePlaceResponse ramen = googlePlace("ramen", "ramen_restaurant");
+        GooglePlaceResponse gukbap = googlePlace("gukbap", "korean_restaurant");
+        when(googlePlacesClient.findNearbyRestaurants(
+                eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet()))
+                .thenReturn(List.of(ramen));
+        when(googlePlacesClient.searchText(eq(37.5), eq(127.0), eq(1000.0), anyString()))
+                .thenReturn(List.of(gukbap, ramen));
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of());
+
+        recommendationService.recommend(request(CompanionType.SOLO), 1L);
+
+        verify(googlePlacesClient, org.mockito.Mockito.atLeastOnce())
+                .searchText(eq(37.5), eq(127.0), eq(1000.0), anyString());
+        verify(restaurantService, times(1)).upsertFromGoogle(ramen);
+        verify(restaurantService, times(1)).upsertFromGoogle(gukbap);
+    }
+
+    @Test
+    @DisplayName("검색어 목록이 없는 동행은 검색어 검색을 하지 않는다")
+    void skipsKeywordSearchForCompanionWithoutKeywords() {
+        stubPersistence();
+        stubEmptyGoogleSearch();
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of());
+
+        recommendationService.recommend(request(CompanionType.DATE), 1L);
+
+        verify(googlePlacesClient, never()).searchText(anyDouble(), anyDouble(), anyDouble(), anyString());
+    }
+
+    @Test
+    @DisplayName("검색어는 목록에서 중복 없이 1~2개를 고르고 목록이 비면 고르지 않는다")
+    void picksOneOrTwoDistinctKeywords() {
+        List<String> keywords = List.of("국밥", "덮밥");
+        Random random = new Random(0);
+        Set<Integer> sizes = new java.util.HashSet<>();
+        for (int i = 0; i < 50; i++) {
+            List<String> picked = RecommendationService.pickKeywords(keywords, random);
+            assertThat(picked).doesNotHaveDuplicates().isSubsetOf(keywords).hasSizeBetween(1, 2);
+            sizes.add(picked.size());
+        }
+        assertThat(sizes).containsExactlyInAnyOrder(1, 2);
+        assertThat(RecommendationService.pickKeywords(List.of(), random)).isEmpty();
+    }
+
+    private GooglePlaceResponse googlePlace(String id, String primaryType) {
+        return new GooglePlaceResponse(
+                id, new GooglePlaceResponse.DisplayName(id, "ko"), "주소",
+                new GooglePlaceResponse.Location(37.5, 127.0), 4.5, 10, "uri", List.of(), primaryType);
     }
 
     @Test

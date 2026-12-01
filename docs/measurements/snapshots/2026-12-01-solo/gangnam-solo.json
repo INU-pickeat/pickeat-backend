@@ -1,0 +1,339 @@
+{
+  "measuredAt": "2026-12-01",
+  "region": "gangnam",
+  "regionName": "강남역",
+  "latitude": 37.4979,
+  "longitude": 127.0276,
+  "radiusMeters": 1000,
+  "companion": "solo",
+  "types": [
+    "ramen_restaurant",
+    "sushi_restaurant",
+    "japanese_curry_restaurant",
+    "tonkatsu_restaurant",
+    "hamburger_restaurant",
+    "noodle_shop",
+    "sandwich_shop"
+  ],
+  "keywords": [
+    "국밥",
+    "덮밥"
+  ],
+  "calls": [
+    {
+      "request": "nearby",
+      "places": [
+        {
+          "id": "ChIJz9jiFcuhfDUR_Fc5LoJOcbs",
+          "primaryType": "hamburger_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJTzg4NwmhfDURtn9KIrThkxc",
+          "primaryType": "hamburger_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJmcX32VmhfDUR0Ou19DPRhM0",
+          "primaryType": "sushi_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJn9Q_8RShfDURIrHH9LmtMRU",
+          "primaryType": "ramen_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJi5Jc0VihfDURVehi4__2aVQ",
+          "primaryType": "noodle_shop",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJXx6UwJ2jfDURRCN4Fn3-13M",
+          "primaryType": "tonkatsu_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJzfPFV5GhfDUR5MPAOj-DLWk",
+          "primaryType": "sandwich_shop",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJXUR56zqjfDURUZkQpCk5rlM",
+          "primaryType": "sandwich_shop",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJM-tWisGhfDURixePhmSoLU8",
+          "primaryType": "hamburger_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJv1L7yeahfDUROu2ldOgplLU",
+          "primaryType": "sushi_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJDebQWqChfDURjzIR-OpLvWQ",
+          "primaryType": "hamburger_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJlfObylmhfDURTpVsTCHU2z4",
+          "primaryType": "sandwich_shop",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJvYFhjpahfDURJydTmTh40aY",
+          "primaryType": "sandwich_shop",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJtfj9LsShfDURc_XxBXQE-ts",
+          "primaryType": "ramen_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJC2_ItlqhfDUR5LbZ9i9bZAg",
+          "primaryType": "ramen_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJjcVSSlqjfDURIf7g9nWvG3M",
+          "primaryType": "sushi_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJB9ZklFChfDURvaw5QP4g4tU",
+          "primaryType": "ramen_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJpaVkpcuhfDURcCnLd8MWUp4",
+          "primaryType": "sushi_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJEfO8_6ChfDUR0eaC8bQW3GE",
+          "primaryType": "sushi_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJTZRJelmhfDUReZ3ICtwMBvk",
+          "primaryType": "ramen_restaurant",
+          "inRadius": true
+        }
+      ]
+    },
+    {
+      "request": "text:국밥",
+      "places": [
+        {
+          "id": "ChIJnRa-GQChfDURgh0JwhpzQAg",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJ9Z7sVlChfDURm1ooCQ0f0Ac",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJ18bG-VqhfDUR73c3EnS_lQE",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJqao1of6jfDURSXPQzvr2YkA",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJfRcy3VChfDUROn2xfT6YDw8",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJWX3hFJihfDURyw2r1dF7ZiQ",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJdUdkaU6hfDURsRkmOUGCpvc",
+          "primaryType": "korean_restaurant",
+          "inRadius": false
+        },
+        {
+          "id": "ChIJAaeXhxqhfDURWTMOqbSaboY",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJa43-2LSjfDUR49aooMIsBDA",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJx0p6bAChfDURjAxVfaxJ0bA",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJ8boK-FGhfDURSHRSHA07bGE",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJkc-j_0CjfDURayOlEplis2o",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJsSp9DAChfDURy83oP6utQCc",
+          "primaryType": "korean_restaurant",
+          "inRadius": false
+        },
+        {
+          "id": "ChIJW1j66lehfDURRoEkAaeaTIM",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJhW8Q4lKhfDUR2F0IRKFqx1w",
+          "primaryType": "restaurant",
+          "inRadius": false
+        },
+        {
+          "id": "ChIJ2cpvuv2jfDURG9zY9pzT-Xs",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJs0XnbV-hfDURS74UdZoJc4A",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJneedLP-jfDURfpy-F_6tNvY",
+          "primaryType": "restaurant",
+          "inRadius": false
+        },
+        {
+          "id": "ChIJ_xUoP5qhfDURm7I8hXKTZ-8",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJb9_uTVehfDURyv_U9wrYhBc",
+          "primaryType": "restaurant",
+          "inRadius": true
+        }
+      ]
+    },
+    {
+      "request": "text:덮밥",
+      "places": [
+        {
+          "id": "ChIJYZKXRTyhfDURUiUVPpsY8iY",
+          "primaryType": "japanese_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJ4zLnBZKhfDURjUGnD_IonL0",
+          "primaryType": "japanese_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJMacGzLGjfDURB8KRX-1-9sM",
+          "primaryType": "japanese_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJH4MKRrKhfDUR7DRylVtEQW4",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJl6j0q_KjfDURD6xR0Ku4FwE",
+          "primaryType": "fusion_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJDXozgJShfDURX7BKu_DAEKA",
+          "primaryType": "japanese_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJEyfzSQCjfDURS_19WF5YA2k",
+          "primaryType": "japanese_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJtzLOS1ehfDURmM7doIWoct0",
+          "primaryType": "japanese_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJFR8yyUKjfDURD-F1C78uCLM",
+          "primaryType": "japanese_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJx2m-nOKjfDURpbUu3mryIJ8",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJeQgfy1ahfDURuJgrqJIRj9c",
+          "primaryType": "japanese_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJjcVSSlqjfDURIf7g9nWvG3M",
+          "primaryType": "sushi_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJ8VTNn8KhfDURUeL4IrGT8Vo",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJ7Q-hv8ihfDUR4epYSlDGz8E",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJBdS5NmahfDUREmcWQr8rSO0",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJcQW-XpyjfDURD5FkKm1XUAU",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJo5JehuKjfDURrYMIVRc91ck",
+          "primaryType": "restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJgWDTPXKhfDURcwp-RzFB62I",
+          "primaryType": "seafood_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJxQUDF2ShfDURb2fylHw6UB0",
+          "primaryType": "ramen_restaurant",
+          "inRadius": true
+        },
+        {
+          "id": "ChIJO84q_lGhfDURLm2-r9kBSeo",
+          "primaryType": "korean_restaurant",
+          "inRadius": true
+        }
+      ]
+    }
+  ]
+}

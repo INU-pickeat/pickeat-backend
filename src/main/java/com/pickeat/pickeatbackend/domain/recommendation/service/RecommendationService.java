@@ -30,12 +30,15 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
+import java.util.random.RandomGenerator;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -56,6 +59,12 @@ public class RecommendationService {
     private static final int MIN_DB_CANDIDATES_BEFORE_GOOGLE = 10;
     private static final int MIN_DB_CANDIDATES_PER_CATEGORY = 5;
     private static final Duration GOOGLE_FILL_COOLDOWN = Duration.ofHours(6);
+
+    // 장소 유형만으로 찾으면 한 유형으로 쏠리고(홍대 혼밥 라멘 13/20, 2026-11-09) 국밥·덮밥처럼 유형이 없는
+    // 메뉴는 안 나온다. 보충할 때 이 검색어 중 1~2개를 랜덤으로 골라 Text Search를 더한다(2026-11-09 결정).
+    // 다른 동행 목록은 아직 정하지 않았다.
+    static final Map<CompanionType, List<String>> SEARCH_KEYWORDS = Map.of(
+            CompanionType.SOLO, List.of("국밥", "덮밥"));
 
     // 같은 구역·카테고리를 최근에 Google로 보충했는지 기억한다. 식당이 원래 적은 구역에서 요청마다
     // Google을 다시 부르지 않기 위한 것이다. 키는 "카테고리:위도*100:경도*100"(약 1km 격자).
@@ -81,7 +90,8 @@ public class RecommendationService {
         Set<FoodCategory> categoriesToFill = categoriesToFill(request, candidates, radiusMeters);
         if (!categoriesToFill.isEmpty()) {
             Set<String> includedTypes = FoodCategory.toGooglePrimaryTypes(categoriesToFill);
-            findGooglePlaces(request, radiusMeters, includedTypes).forEach(restaurantService::upsertFromGoogle);
+            findGooglePlaces(request, radiusMeters, includedTypes, ThreadLocalRandom.current())
+                    .forEach(restaurantService::upsertFromGoogle);
             Instant now = Instant.now();
             categoriesToFill.forEach(category -> lastGoogleFillAt.put(fillKey(request, category, radiusMeters), now));
             candidates = findValidCandidates(request, radiusMeters);
@@ -198,8 +208,10 @@ public class RecommendationService {
         return candidates.stream().filter(candidate -> candidate.getResultRank() <= TOP_RESULT_COUNT).toList();
     }
 
+    // ponytail: 검색어 결과는 요청 카테고리와 상관없이 받는다(예: 카페만 고른 혼밥도 국밥을 검색). 합친 뒤 DB 재조회의
+    // 카테고리 필터가 거른다. 호출이 아까우면 검색어마다 카테고리를 붙여 요청 카테고리와 겹칠 때만 검색한다.
     private List<GooglePlaceResponse> findGooglePlaces(
-            RecommendationRequest request, double radiusMeters, Set<String> includedTypes) {
+            RecommendationRequest request, double radiusMeters, Set<String> includedTypes, RandomGenerator random) {
         List<String> types = new ArrayList<>(includedTypes);
         Map<String, GooglePlaceResponse> uniquePlaces = new LinkedHashMap<>();
         for (int start = 0; start < types.size(); start += 50) {
@@ -209,7 +221,22 @@ public class RecommendationService {
                             GooglePlacesClient.RankPreference.POPULARITY, batch)
                     .forEach(place -> uniquePlaces.putIfAbsent(place.id(), place));
         }
+        for (String keyword : pickKeywords(SEARCH_KEYWORDS.getOrDefault(request.companionType(), List.of()), random)) {
+            googlePlacesClient.searchText(request.latitude(), request.longitude(), radiusMeters, keyword)
+                    .forEach(place -> uniquePlaces.putIfAbsent(place.id(), place));
+        }
         return List.copyOf(uniquePlaces.values());
+    }
+
+    // 검색어 목록에서 1~2개를 랜덤으로 고른다. 목록이 비면 고르지 않는다.
+    static List<String> pickKeywords(List<String> keywords, RandomGenerator random) {
+        if (keywords.isEmpty()) {
+            return List.of();
+        }
+        List<String> shuffled = new ArrayList<>(keywords);
+        Collections.shuffle(shuffled, random);
+        int count = Math.min(shuffled.size(), 1 + random.nextInt(2));
+        return List.copyOf(shuffled.subList(0, count));
     }
 
     @Transactional(readOnly = true)
