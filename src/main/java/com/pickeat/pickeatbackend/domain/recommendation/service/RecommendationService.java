@@ -113,9 +113,7 @@ public class RecommendationService {
                     .filter(place -> closurePriority(place) > 0)
                     .map(GooglePlaceResponse::id)
                     .collect(Collectors.toSet());
-            // 같은 식당을 갱신하는 추천 요청끼리는 Place ID 순서로 행 잠금을 얻는다.
-            foundPlaces.stream().sorted(Comparator.comparing(found -> found.place().id()))
-                    .forEach(found -> restaurantService.upsertFromGoogle(found.place(), found.searchCategories()));
+            foundPlaces.forEach(found -> restaurantService.upsertFromGoogle(found.place(), found.searchCategories()));
             Instant now = Instant.now();
             categoriesToFill.forEach(category -> lastGoogleFillAt.put(fillKey(request, category, radiusMeters), now));
             candidates = findValidCandidates(request, radiusMeters).stream()

@@ -1,16 +1,19 @@
 package com.pickeat.pickeatbackend.domain.restaurant.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlaceResponse;
 import com.pickeat.pickeatbackend.domain.restaurant.entity.DataProvider;
 import com.pickeat.pickeatbackend.domain.restaurant.entity.Restaurant;
 import com.pickeat.pickeatbackend.domain.restaurant.service.RestaurantService;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +30,9 @@ class RestaurantRepositoryIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     @DisplayName("반경 5km 밖의 식당은 제외되고 안쪽은 포함된다")
@@ -123,11 +129,26 @@ class RestaurantRepositoryIntegrationTest {
 
         jdbcTemplate.update("UPDATE restaurants SET excluded_at = now(), excluded_reason = '신고 확인' WHERE id = ?",
                 restaurant.getId());
+        entityManager.clear();
         restaurantService.upsertFromGoogle(place(placeId, "CLOSED_PERMANENTLY"));
         restaurantService.upsertFromGoogle(place(placeId, "OPERATIONAL"));
         restaurantRepository.flush();
         assertThat(exclusionReason(placeId)).isEqualTo("신고 확인");
         assertThat(restaurantRepository.findWithinRadius(0, 0, 20)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("영업 재개를 저장하기 직전에 운영자 제외가 기록되면 Google 갱신이 충돌로 실패한다")
+    void rejectsRecoveryWhenOperatorExclusionChangedAfterRead() {
+        String placeId = "status-operator-race";
+        Restaurant restaurant = restaurantService.upsertFromGoogle(place(placeId, "CLOSED_PERMANENTLY"));
+        restaurantRepository.flush();
+        jdbcTemplate.update("UPDATE restaurants SET excluded_at = now(), excluded_reason = '신고 확인' WHERE id = ?",
+                restaurant.getId());
+
+        restaurantService.upsertFromGoogle(place(placeId, "OPERATIONAL"));
+
+        assertThatThrownBy(restaurantRepository::flush).isInstanceOf(OptimisticLockingFailureException.class);
     }
 
     private String exclusionReason(String placeId) {

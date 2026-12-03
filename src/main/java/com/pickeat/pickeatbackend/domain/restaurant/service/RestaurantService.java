@@ -11,7 +11,6 @@ import com.pickeat.pickeatbackend.domain.restaurant.repository.RestaurantReposit
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewOneLiner;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewSummaryService;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
-import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
@@ -28,7 +27,6 @@ public class RestaurantService {
 
     private final RestaurantRepository restaurantRepository;
     private final ReviewSummaryService reviewSummaryService;
-    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public RestaurantResponse getRestaurant(Long restaurantId) {
@@ -66,11 +64,6 @@ public class RestaurantService {
     @Transactional
     public Restaurant upsertFromGoogle(GooglePlaceResponse place, FoodCategoryNameOverride.Categories searchCategories) {
         Restaurant restaurant = restaurantRepository.findByGooglePlaceId(place.id())
-                .map(existing -> {
-                    // 추천의 첫 반경 조회 이후에 운영자가 기록한 제외 상태도 확인한다.
-                    entityManager.refresh(existing);
-                    return existing;
-                })
                 .orElseGet(() -> Restaurant.builder()
                         .dataProvider(DataProvider.GOOGLE)
                         .googlePlaceId(place.id())
