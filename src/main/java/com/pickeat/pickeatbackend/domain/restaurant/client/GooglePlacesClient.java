@@ -20,16 +20,20 @@ import org.springframework.web.client.RestClient;
 @Component
 public class GooglePlacesClient {
 
+    // Nearby와 Text Search는 이미 Enterprise + Atmosphere SKU라 businessStatus를 추가해도 등급이 같다.
     static final String FIELD_MASK = "places.id,places.displayName,places.formattedAddress,"
         + "places.location,places.rating,places.userRatingCount,places.googleMapsUri,places.attributions,"
         + "places.primaryType,places.types,places.priceRange,places.goodForChildren,places.goodForGroups,"
         + "places.menuForChildren,places.allowsDogs,places.regularOpeningHours,places.nationalPhoneNumber,"
-        + "places.parkingOptions";
+        + "places.parkingOptions,places.businessStatus";
 
     static final String PHOTO_FIELD_MASK = "photos";
 
     // Place Details Enterprise SKU. 다른 필드를 더하면 등급이 올라갈 수 있으니 이 두 개만 요청한다.
     static final String CONTACT_FIELD_MASK = "nationalPhoneNumber,regularOpeningHours";
+
+    // Place Details Pro는 1,000건당 $17, 월 5,000건 무료다. Enterprise($20, 월 1,000건 무료)로 올라가지 않도록 다른 필드를 추가하지 않는다.
+    static final String STATUS_FIELD_MASK = "businessStatus";
 
     // 관리자 운영 상태 화면이 호출 수 × 단가로 비용을 환산한다(AdminSystemService). 과금 단위(SKU)마다 하나씩 센다.
     public static final String CALLS_METRIC = "google.places.calls";
@@ -38,6 +42,8 @@ public class GooglePlacesClient {
     public static final String PHOTO_DETAILS = "photo_details";
     public static final String PHOTO_MEDIA = "photo_media";
     public static final String CONTACT_DETAILS = "contact_details";
+
+    public static final String STATUS_DETAILS = "status_details";
 
     private final RestClient restClient;
     private final String apiKey;
@@ -215,6 +221,26 @@ public class GooglePlacesClient {
             throw new IllegalStateException("Google Places 응답 본문이 없습니다.");
         }
         return response;
+    }
+
+    public String findBusinessStatus(String placeId) {
+        if (placeId == null || placeId.isBlank()) {
+            throw new IllegalArgumentException("Google Place ID가 필요합니다.");
+        }
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalStateException("GOOGLE_PLACES_API_KEY 설정이 필요합니다.");
+        }
+        count(STATUS_DETAILS);
+        GooglePlaceResponse response = restClient.get()
+            .uri("/v1/places/{placeId}", placeId)
+            .header("X-Goog-Api-Key", apiKey)
+            .header("X-Goog-FieldMask", STATUS_FIELD_MASK)
+            .retrieve()
+            .body(GooglePlaceResponse.class);
+        if (response == null) {
+            throw new IllegalStateException("Google Places 응답 본문이 없습니다.");
+        }
+        return response.businessStatus();
     }
 
     private static RestClient.Builder createBuilder() {

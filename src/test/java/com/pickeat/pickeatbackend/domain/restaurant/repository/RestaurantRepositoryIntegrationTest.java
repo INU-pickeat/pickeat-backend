@@ -2,11 +2,16 @@ package com.pickeat.pickeatbackend.domain.restaurant.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlaceResponse;
+import com.pickeat.pickeatbackend.domain.restaurant.entity.DataProvider;
+import com.pickeat.pickeatbackend.domain.restaurant.entity.Restaurant;
+import com.pickeat.pickeatbackend.domain.restaurant.service.RestaurantService;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,6 +76,69 @@ class RestaurantRepositoryIntegrationTest {
                 restaurantRepository.findWithinRadius(CENTER_LATITUDE, CENTER_LONGITUDE, 100);
 
         assertThat(candidates).isEmpty();
+    }
+
+    @Autowired
+    private RestaurantService restaurantService;
+
+    @Test
+    @DisplayName("영업 상태 재확인은 Google 식당 중 미확인·오래된 순으로 자동 제외 식당까지 조회한다")
+    void selectsEligibleGoogleRestaurantsInRefreshOrder() {
+        jdbcTemplate.update("""
+                INSERT INTO restaurants (name, data_provider, google_place_id, latitude, longitude,
+                                         external_data_refreshed_at, excluded_at, excluded_reason)
+                VALUES ('미확인', 'GOOGLE', 'status-unchecked', 0, 0, NULL, NULL, NULL),
+                       ('자동 제외', 'GOOGLE', 'status-auto', 0, 0, '2000-01-01', now(), 'GOOGLE_NOT_FOUND'),
+                       ('최근 확인', 'GOOGLE', 'status-recent', 0, 0, '2000-02-01', NULL, NULL),
+                       ('수동 제외', 'GOOGLE', 'status-manual', 0, 0, NULL, now(), '신고 확인'),
+                       ('운영자 등록', 'CURATED', 'status-curated', 0, 0, NULL, NULL, NULL),
+                       ('장소 ID 없음', 'GOOGLE', NULL, 0, 0, NULL, NULL, NULL)
+                """);
+
+        List<String> results = restaurantRepository.findGoogleStatusRefreshTargets(DataProvider.GOOGLE,
+                List.of(Restaurant.GOOGLE_CLOSED_PERMANENTLY, Restaurant.GOOGLE_NOT_FOUND), Limit.unlimited());
+
+        assertThat(results.stream().filter(id -> id.startsWith("status-")))
+                .containsExactly("status-unchecked", "status-auto", "status-recent");
+    }
+
+    @Test
+    @DisplayName("검색에서 발견한 폐업은 저장하고 영업 재개는 Google 자동 제외만 복구한다")
+    void persistsPermanentClosureAndRestoresOnlyAutomaticExclusions() {
+        String placeId = "status-lifecycle";
+        Restaurant restaurant = restaurantService.upsertFromGoogle(place(placeId, "CLOSED_PERMANENTLY"));
+        restaurantRepository.flush();
+        assertThat(exclusionReason(placeId)).isEqualTo(Restaurant.GOOGLE_CLOSED_PERMANENTLY);
+        assertThat(restaurantRepository.findWithinRadius(0, 0, 20)).isEmpty();
+
+        restaurantService.upsertFromGoogle(place(placeId, null));
+        restaurantService.upsertFromGoogle(place(placeId, "CLOSED_TEMPORARILY"));
+        restaurantRepository.flush();
+        assertThat(exclusionReason(placeId)).isEqualTo(Restaurant.GOOGLE_CLOSED_PERMANENTLY);
+
+        restaurantService.upsertFromGoogle(place(placeId, "OPERATIONAL"));
+        restaurantRepository.flush();
+        assertThat(exclusionReason(placeId)).isNull();
+        assertThat(restaurantRepository.findWithinRadius(0, 0, 20)).hasSize(1);
+
+        jdbcTemplate.update("UPDATE restaurants SET excluded_at = now(), excluded_reason = '신고 확인' WHERE id = ?",
+                restaurant.getId());
+        restaurantService.upsertFromGoogle(place(placeId, "CLOSED_PERMANENTLY"));
+        restaurantService.upsertFromGoogle(place(placeId, "OPERATIONAL"));
+        restaurantRepository.flush();
+        assertThat(exclusionReason(placeId)).isEqualTo("신고 확인");
+        assertThat(restaurantRepository.findWithinRadius(0, 0, 20)).isEmpty();
+    }
+
+    private String exclusionReason(String placeId) {
+        return jdbcTemplate.queryForObject("SELECT excluded_reason FROM restaurants WHERE google_place_id = ?",
+                String.class, placeId);
+    }
+
+    private GooglePlaceResponse place(String id, String status) {
+        return new GooglePlaceResponse(id, new GooglePlaceResponse.DisplayName("테스트 식당", "ko"),
+                null, new GooglePlaceResponse.Location(0.0, 0.0), null, null, null, List.of(),
+                "korean_restaurant", List.of(), null, null, null, null, null, null, null, null, status);
     }
 
     private double[] pointAtDistance(double distanceMeters) {

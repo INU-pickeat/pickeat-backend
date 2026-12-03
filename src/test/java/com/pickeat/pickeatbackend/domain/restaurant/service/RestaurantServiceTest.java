@@ -14,6 +14,7 @@ import com.pickeat.pickeatbackend.domain.restaurant.entity.Restaurant;
 import com.pickeat.pickeatbackend.domain.restaurant.repository.RestaurantRepository;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewSummaryService;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,9 @@ class RestaurantServiceTest {
 
     @Mock
     private ReviewSummaryService reviewSummaryService;
+
+    @Mock
+    private EntityManager entityManager;
 
     @InjectMocks
     private RestaurantService restaurantService;

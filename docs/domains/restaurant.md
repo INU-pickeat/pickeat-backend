@@ -5,6 +5,7 @@
 ## 현재 규칙
 
 - 추천 후보는 Google Places 주변 검색(nearby search)에서 가져온다.
+- Google에서 영구 폐업 또는 Place Details 404를 확인한 식당은 추천 후보에서 제외한다. 영업 재개 확인 시 Google 자동 제외만 해제한다. 검색에서 임시 휴업을 확인하면 해당 추천 요청에서만 제외한다.
 - 서비스는 안정적인 내부 ID, Pick, 후기, 외부 데이터 갱신에 필요한 최소한의 식당 스냅샷만 저장한다.
 - `GOOGLE`과 `CURATED`는 `data_provider`로 구분해서 기록한다.
 - 큐레이션 데이터는 초기 탐색 경험 전용이다: 신사·혜화·서촌·한남·종로 각 5곳씩 총 25곳.
@@ -61,6 +62,14 @@
 ## 결정 기록 (최신순)
 
 구현 당시의 판단과 결과다. 현재 규칙과 다르면 현재 규칙이 우선이다.
+
+### Google 영업 상태에 따른 추천 제외 (2026-12-04)
+
+- 추천은 DB 후보가 부족할 때만 Google을 검색한다. 검색 응답 필드에 영업 상태가 없었고, 폐업한 식당은 검색에서도 거의 반환되지 않아 DB 후보에 남았다. 운영 식당 4,903개 중 4,537개는 외부 데이터 갱신 후 30일이 지났다. 2026-12-04 무작위 20곳의 Place Details 표본에서는 19곳이 `OPERATIONAL`, 1곳이 `CLOSED_PERMANENTLY`였다.
+- Nearby·Text Search에 `places.businessStatus`를 추가했다. 영구 폐업은 `GOOGLE_CLOSED_PERMANENTLY`로 기록한다. 임시 휴업은 이번 추천에서만 빼고, 상태가 없으면 기존 판정을 유지한다. 동일 요청에서 같은 Place ID의 응답이 엇갈리면 영구 폐업, 임시 휴업 순으로 우선한다. 영업시간 정보가 없을 때의 추천 판단은 기존과 같다.
+- 매일 04:00(KST)에 Google 출처 식당을 미확인·오래된 순서로 최대 130곳 확인한다. 자동 제외 식당도 재확인한다. `404 NOT_FOUND`는 `GOOGLE_NOT_FOUND`로 제외한다. 성공 또는 404면 `external_data_refreshed_at`으로 차례를 넘기고, 다른 오류는 다음 실행에서 다시 시도할 수 있게 둔다.
+- `OPERATIONAL`로 확인되면 두 Google 자동 사유에 한해 제외를 해제한다. 운영자가 기록한 제외 사유는 유지하며 식당·Pick·후기 행은 보존한다. 전환 시 식당 ID, Place ID, 이전·새 제외 사유와 확인한 상태를 로그에 남긴다.
+- 영업 상태만 요청하는 Place Details는 Pro SKU로, 1,000건당 $17이고 월 5,000건이 무료다. 하루 130건이면 30일에 3,900건, 31일에 4,030건이다. Nearby·Text Search는 기존 Enterprise + Atmosphere 등급을 유지한다. [Google Places 필드별 SKU](https://developers.google.com/maps/documentation/places/web-service/data-fields) · [Google Maps Platform 가격표](https://developers.google.com/maps/billing-and-pricing/pricing)
 
 ### Google 식당 사진 연동 (2026-10-08)
 

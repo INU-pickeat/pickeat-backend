@@ -40,6 +40,24 @@ class GooglePlacesClientTest {
     }
 
     @Test
+    @DisplayName("영업 상태 확인은 businessStatus만 요청하고 전용 SKU 호출을 센다")
+    void requestsOnlyBusinessStatusAndCountsSku() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer statusServer = MockRestServiceServer.bindTo(builder).build();
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        GooglePlacesClient statusClient = new GooglePlacesClient(builder, "test-key", meters);
+        statusServer.expect(requestTo("https://places.googleapis.com/v1/places/status-place"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Goog-FieldMask", "businessStatus"))
+                .andRespond(withSuccess("{\"businessStatus\":\"OPERATIONAL\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(statusClient.findBusinessStatus("status-place")).isEqualTo("OPERATIONAL");
+        assertThat(meters.counter(GooglePlacesClient.CALLS_METRIC, "api", GooglePlacesClient.STATUS_DETAILS).count())
+                .isEqualTo(1);
+        statusServer.verify();
+    }
+
+    @Test
     void sendsFixedRadiusAndMaximumWithExplicitGoogleRanking() {
         server.expect(requestTo("https://places.googleapis.com/v1/places:searchNearby"))
             .andExpect(method(HttpMethod.POST))

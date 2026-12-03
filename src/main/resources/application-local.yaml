@@ -10,3 +10,6 @@ cors:
 # 로컬 전용 관리자 비밀번호. 운영은 ADMIN_PASSWORD 환경변수로만 받는다.
 admin:
   password: admin123
+
+restaurant-status-refresh:
+  enabled: false
