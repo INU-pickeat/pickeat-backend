@@ -9,3 +9,4 @@
 - `FoodCategory`의 Google 유형 매핑은 [restaurant.md](../../../../../../../../docs/domains/restaurant.md) 표와 같게 유지한다.
 - `GET /api/v1/restaurants/**`는 인증 없이 연다. 쓰기는 인증 필요.
 - 식당 신고 검토 절차는 [OPERATIONS.md](../../../../../../../../docs/OPERATIONS.md).
+- Google 폐업·404 판정은 자동 제외 사유로 기록하고, 영업 재개 시 자동 사유만 해제한다. 영업 상태 확인의 필드 마스크는 `businessStatus`만 유지한다.

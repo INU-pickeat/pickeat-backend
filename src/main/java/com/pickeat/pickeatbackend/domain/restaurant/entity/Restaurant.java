@@ -22,8 +22,14 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.OptimisticLockType;
+import org.hibernate.annotations.OptimisticLocking;
 
 @Entity
+@DynamicUpdate
+// 변경 컬럼의 이전 값까지 확인해 먼저 기록된 운영자 제외를 보존한다.
+@OptimisticLocking(type = OptimisticLockType.DIRTY)
 @Table(name = "restaurants")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -124,9 +130,14 @@ public class Restaurant {
     // Google parkingOptions로 판정한 주차 가능 여부. null이면 모른다. RestaurantService.upsertFromGoogle 참고.
     private Boolean parkingAvailable;
 
-    // 운영자가 신고를 확인해 추천 후보에서 뺀 시각. 앱에서는 읽기만 하고 SQL로 기록한다(docs/OPERATIONS.md).
-    @Column(insertable = false, updatable = false)
+    public static final String GOOGLE_CLOSED_PERMANENTLY = "GOOGLE_CLOSED_PERMANENTLY";
+    public static final String GOOGLE_NOT_FOUND = "GOOGLE_NOT_FOUND";
+
+    // 운영자 신고 검토 또는 Google 자동 판정으로 추천 후보에서 뺀 시각과 사유.
     private Instant excludedAt;
+
+    @Column(length = 200)
+    private String excludedReason;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -253,6 +264,27 @@ public class Restaurant {
 
     public void updateOpeningHours(int[] openingWeekMinutes) {
         this.openingWeekMinutes = openingWeekMinutes;
+    }
+
+    public void updateGoogleBusinessStatus(String businessStatus) {
+        Instant now = Instant.now();
+        externalDataRefreshedAt = now;
+        if (excludedAt != null && !GOOGLE_CLOSED_PERMANENTLY.equals(excludedReason)
+                && !GOOGLE_NOT_FOUND.equals(excludedReason)) {
+            return;
+        }
+        String reason = switch (businessStatus) {
+            case null -> excludedReason;
+            case "CLOSED_PERMANENTLY" -> GOOGLE_CLOSED_PERMANENTLY;
+            // 재확인 작업이 Place Details 404를 앱의 제외 사유로 변환해 전달한다.
+            case GOOGLE_NOT_FOUND -> GOOGLE_NOT_FOUND;
+            case "OPERATIONAL" -> null;
+            default -> excludedReason;
+        };
+        if (!Objects.equals(excludedReason, reason)) {
+            excludedAt = reason == null ? null : now;
+            excludedReason = reason;
+        }
     }
 
     @PrePersist

@@ -5,6 +5,7 @@ import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesCl
 import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.NEARBY_SEARCH;
 import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.PHOTO_DETAILS;
 import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.PHOTO_MEDIA;
+import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.STATUS_DETAILS;
 import static com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient.TEXT_SEARCH;
 
 import com.pickeat.pickeatbackend.domain.admin.dto.AdminSystemStatus;
@@ -43,7 +44,8 @@ public class AdminSystemService {
             new GoogleSku(TEXT_SEARCH, "Text Search Enterprise + Atmosphere (혼밥 검색어)", 40.0),
             new GoogleSku(PHOTO_DETAILS, "Place Details IDs Only (사진 이름)", 0.0),
             new GoogleSku(PHOTO_MEDIA, "Place Photo (사진 주소)", 7.0),
-            new GoogleSku(CONTACT_DETAILS, "Place Details Enterprise (연락처 백필)", 20.0)
+            new GoogleSku(CONTACT_DETAILS, "Place Details Enterprise (연락처 백필)", 20.0),
+            new GoogleSku(STATUS_DETAILS, "Place Details Pro (영업 상태 확인)", 17.0)
     );
 
     // 평균 실행 시간이 긴 순. 조회·변경 문장만 보고, 기동 때 한 번 도는 마이그레이션(Flyway 기록 포함)과

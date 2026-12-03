@@ -13,11 +13,14 @@ import com.pickeat.pickeatbackend.domain.review.service.ReviewSummaryService;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RestaurantService {
@@ -58,6 +61,7 @@ public class RestaurantService {
 
     // searchCategories: 검색어로 찾은 식당이면 그 검색어의 카테고리(국밥 → 한식). Google이 일반 유형(restaurant)만 주고
     // 이름 보정 키워드도 없으면 이 카테고리로 저장한다. 없으면 카테고리가 비어 추천 필터를 통과하지 못한다.
+    @Transactional
     public Restaurant upsertFromGoogle(GooglePlaceResponse place, FoodCategoryNameOverride.Categories searchCategories) {
         Restaurant restaurant = restaurantRepository.findByGooglePlaceId(place.id())
                 .orElseGet(() -> Restaurant.builder()
@@ -114,7 +118,39 @@ public class RestaurantService {
         restaurant.updateParkingFromGoogle(
                 place.parkingOptions() == null ? null : place.parkingOptions().available());
 
-        return restaurantRepository.save(restaurant);
+        String previousReason = restaurant.getExcludedReason();
+        restaurant.updateGoogleBusinessStatus(place.businessStatus());
+        Restaurant saved = restaurantRepository.save(restaurant);
+        logExclusionChange(saved, previousReason, place.businessStatus());
+        return saved;
+    }
+
+    @Transactional
+    public void refreshGoogleBusinessStatus(String placeId, String businessStatus) {
+        restaurantRepository.findByGooglePlaceId(placeId)
+                .filter(restaurant -> restaurant.getDataProvider() == DataProvider.GOOGLE)
+                .ifPresent(restaurant -> {
+                    String previousReason = restaurant.getExcludedReason();
+                    restaurant.updateGoogleBusinessStatus(businessStatus);
+                    logExclusionChange(restaurant, previousReason, businessStatus);
+                });
+    }
+
+    @Transactional
+    public void backfillGoogleContact(String placeId, GooglePlaceResponse place) {
+        restaurantRepository.findByGooglePlaceId(placeId).ifPresent(restaurant -> {
+            GooglePlaceResponse.OpeningHours hours = place.regularOpeningHours();
+            restaurant.updateOpeningHours(OpeningHours.toWeekMinutes(hours));
+            restaurant.updateContactFromGoogle(place.nationalPhoneNumber(), OpeningHours.toText(hours));
+        });
+    }
+
+    private void logExclusionChange(Restaurant restaurant, String previousReason, String businessStatus) {
+        String newReason = restaurant.getExcludedReason();
+        if (!Objects.equals(previousReason, newReason)) {
+            log.info("Google 영업 상태 판정 restaurantId={} placeId={} previousReason={} newReason={} businessStatus={}",
+                    restaurant.getId(), restaurant.getGooglePlaceId(), previousReason, newReason, businessStatus);
+        }
     }
 
     private String firstCurrencyCode(GooglePlaceResponse.PriceRange priceRange) {

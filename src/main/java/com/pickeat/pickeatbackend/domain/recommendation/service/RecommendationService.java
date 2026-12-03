@@ -106,11 +106,19 @@ public class RecommendationService {
         Set<FoodCategory> categoriesToFill = categoriesToFill(request, candidates, radiusMeters);
         if (!categoriesToFill.isEmpty()) {
             Set<String> includedTypes = FoodCategory.toGooglePrimaryTypes(categoriesToFill);
-            findGooglePlaces(request, radiusMeters, includedTypes, categoriesToFill, ThreadLocalRandom.current())
-                    .forEach(found -> restaurantService.upsertFromGoogle(found.place(), found.searchCategories()));
+            List<FoundPlace> foundPlaces =
+                    findGooglePlaces(request, radiusMeters, includedTypes, categoriesToFill, ThreadLocalRandom.current());
+            Set<String> closedPlaceIds = foundPlaces.stream()
+                    .map(FoundPlace::place)
+                    .filter(place -> closurePriority(place) > 0)
+                    .map(GooglePlaceResponse::id)
+                    .collect(Collectors.toSet());
+            foundPlaces.forEach(found -> restaurantService.upsertFromGoogle(found.place(), found.searchCategories()));
             Instant now = Instant.now();
             categoriesToFill.forEach(category -> lastGoogleFillAt.put(fillKey(request, category, radiusMeters), now));
-            candidates = findValidCandidates(request, radiusMeters);
+            candidates = findValidCandidates(request, radiusMeters).stream()
+                    .filter(candidate -> !closedPlaceIds.contains(candidate.restaurant().getGooglePlaceId()))
+                    .toList();
         }
 
         List<ScoredCandidate> topCandidates = candidates.stream()
@@ -233,16 +241,29 @@ public class RecommendationService {
             googlePlacesClient.findNearbyRestaurants(
                             request.latitude(), request.longitude(), radiusMeters,
                             GooglePlacesClient.RankPreference.POPULARITY, batch)
-                    .forEach(place -> uniquePlaces.putIfAbsent(place.id(), new FoundPlace(place, null)));
+                    .forEach(place -> mergeFoundPlace(uniquePlaces, new FoundPlace(place, null)));
         }
         List<SearchKeyword> keywords = SEARCH_KEYWORDS.getOrDefault(request.companionType(), List.of()).stream()
                 .filter(keyword -> keyword.matchesAny(categoriesToFill))
                 .toList();
         for (SearchKeyword keyword : pickKeywords(keywords, random)) {
             googlePlacesClient.searchText(request.latitude(), request.longitude(), radiusMeters, keyword.text())
-                    .forEach(place -> uniquePlaces.putIfAbsent(place.id(), new FoundPlace(place, keyword.categories())));
+                    .forEach(place -> mergeFoundPlace(uniquePlaces, new FoundPlace(place, keyword.categories())));
         }
         return List.copyOf(uniquePlaces.values());
+    }
+
+    private void mergeFoundPlace(Map<String, FoundPlace> places, FoundPlace found) {
+        places.merge(found.place().id(), found, (first, next) ->
+                closurePriority(next.place()) > closurePriority(first.place()) ? next : first);
+    }
+
+    private int closurePriority(GooglePlaceResponse place) {
+        return switch (place.businessStatus()) {
+            case "CLOSED_PERMANENTLY" -> 2;
+            case "CLOSED_TEMPORARILY" -> 1;
+            case null, default -> 0;
+        };
     }
 
     // 검색어 목록에서 1~2개를 랜덤으로 고른다. 목록이 비면 고르지 않는다.
@@ -304,6 +325,7 @@ public class RecommendationService {
                 .collect(Collectors.toSet());
 
         return candidateRepository.findBySessionIdOrderByResultRankAsc(sessionId).stream()
+                .filter(candidate -> candidate.getRestaurant().getExcludedAt() == null)
                 .filter(candidate -> !excludedRestaurantIds.contains(candidate.getRestaurant().getId()))
                 .limit(TOP_RESULT_COUNT)
                 .toList();

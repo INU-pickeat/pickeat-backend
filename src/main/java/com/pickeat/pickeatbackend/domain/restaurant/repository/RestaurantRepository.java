@@ -13,6 +13,15 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long>, R
 
     Optional<Restaurant> findByGooglePlaceId(String googlePlaceId);
 
+    @Query("""
+            SELECT r.googlePlaceId FROM Restaurant r
+            WHERE r.dataProvider = :provider AND r.googlePlaceId IS NOT NULL AND r.googlePlaceId <> ''
+              AND (r.excludedAt IS NULL OR r.excludedReason IN :automaticReasons)
+            ORDER BY r.externalDataRefreshedAt ASC NULLS FIRST, r.id ASC
+            """)
+    List<String> findGoogleStatusRefreshTargets(
+            @Param("provider") DataProvider provider, @Param("automaticReasons") List<String> automaticReasons, Limit limit);
+
     List<Restaurant> findByDataProviderAndContactFetchedAtIsNullOrderByIdAsc(DataProvider dataProvider, Limit limit);
 
     // 탐색 스팟 식당이면 운영자 한줄평(discovery_spot_restaurants.one_line_intro), 아니면 빈 값.

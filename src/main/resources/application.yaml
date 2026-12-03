@@ -34,6 +34,11 @@ contact-backfill:
   monthly-limit: ${CONTACT_BACKFILL_MONTHLY_LIMIT:1000}
   cron: ${CONTACT_BACKFILL_CRON:0 0 18 1 * *}
 
+restaurant-status-refresh:
+  enabled: ${RESTAURANT_STATUS_REFRESH_ENABLED:true}
+  daily-limit: ${RESTAURANT_STATUS_REFRESH_DAILY_LIMIT:130}
+  cron: ${RESTAURANT_STATUS_REFRESH_CRON:0 0 4 * * *}
+
 jwt:
   secret: ${JWT_SECRET:}
   access-token-validity-ms: ${JWT_ACCESS_TOKEN_VALIDITY_MS:1800000}

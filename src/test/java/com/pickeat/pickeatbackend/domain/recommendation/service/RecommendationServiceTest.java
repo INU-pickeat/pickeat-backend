@@ -290,6 +290,28 @@ class RecommendationServiceTest {
     }
 
     @Test
+    @DisplayName("Google에서 임시 휴업을 확인하면 기존 DB 후보도 이번 추천에서 제외한다")
+    void omitsTemporarilyClosedDatabaseCandidate() {
+        stubPersistence();
+        Restaurant closed = restaurantWithId(1L, "임시 휴업 식당");
+        ReflectionTestUtils.setField(closed, "googlePlaceId", "temporary");
+        Restaurant open = restaurantWithId(2L, "영업 중인 식당");
+        GooglePlaceResponse place = new GooglePlaceResponse("temporary", new GooglePlaceResponse.DisplayName("임시 휴업 식당", "ko"),
+                null, new GooglePlaceResponse.Location(37.5, 127.0), null, null, null, List.of(), "korean_restaurant",
+                List.of(), null, null, null, null, null, null, null, null, "CLOSED_TEMPORARILY");
+        when(googlePlacesClient.findNearbyRestaurants(
+                eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet()))
+                .thenReturn(List.of(place));
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0))
+                .thenReturn(List.of(new RestaurantCandidate(closed, 100), new RestaurantCandidate(open, 100)));
+
+        RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
+
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().getFirst().restaurantId()).isEqualTo(2L);
+    }
+
+    @Test
     @DisplayName("Google 검색 결과는 모두 upsert된다")
     void upsertsAllGoogleSearchResults() {
         stubPersistence();
@@ -392,6 +414,22 @@ class RecommendationServiceTest {
         return new GooglePlaceResponse(
                 id, new GooglePlaceResponse.DisplayName(id, "ko"), "주소",
                 new GooglePlaceResponse.Location(37.5, 127.0), 4.5, 10, "uri", List.of(), primaryType);
+    }
+
+    @Test
+    @DisplayName("기존 세션을 다시 조회해도 영구 폐업 식당은 노출하지 않는다")
+    void omitsPermanentlyClosedCandidateFromExistingSession() {
+        Restaurant closed = restaurantWithId(1L, "폐업 식당");
+        closed.updateGoogleBusinessStatus("CLOSED_PERMANENTLY");
+        Restaurant open = restaurantWithId(2L, "영업 중인 식당");
+        when(sessionRepository.findByIdAndMemberId(10L, 1L)).thenReturn(Optional.of(sessionWithId(10L)));
+        when(candidateRepository.findBySessionIdOrderByResultRankAsc(10L))
+                .thenReturn(List.of(candidate(closed, 1), candidate(open, 2)));
+
+        RecommendationResponse response = recommendationService.getSession(10L, 1L);
+
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().getFirst().restaurantId()).isEqualTo(2L);
     }
 
     @Test

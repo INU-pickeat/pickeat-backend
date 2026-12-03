@@ -45,7 +45,7 @@ WHERE restaurant_id = :restaurant_id AND status = 'PENDING';
 COMMIT;
 ```
 
-`excluded_at`이 찍힌 식당은 추천 후보 조회(`Restaurant.findWithinRadius`)에서 빠진다. Google 보충으로 같은 Place ID가 다시 들어와도 기존 행이 갱신될 뿐 `excluded_at`은 그대로라 다시 추천되지 않는다.
+`excluded_at`이 찍힌 식당은 추천 후보 조회(`Restaurant.findWithinRadius`)에서 빠진다. 앱은 Google 자동 판정에도 두 제외 컬럼을 사용한다. 운영자 메모에는 자동 판정 전용 사유 `GOOGLE_CLOSED_PERMANENTLY`, `GOOGLE_NOT_FOUND`를 쓰지 않는다. 같은 Place ID가 영업 재개로 확인되어도 운영자 제외 사유는 유지된다.
 식당 상세·Pick 기록·후기는 그대로 보인다.
 
 정보 오류(`WRONG_INFO`·`WRONG_CATEGORY`)는 빼지 않고 값을 고친 뒤 `ACCEPTED`로 닫아도 된다.
@@ -76,3 +76,14 @@ FROM restaurants
 WHERE excluded_at IS NOT NULL
 ORDER BY excluded_at DESC;
 ```
+
+
+## Google 영업 상태 재확인
+
+운영 기본값은 매일 04:00(KST), 최대 130건이다. Google 출처의 Place ID가 있는 식당 중 추천에 남아 있거나 Google이 자동 제외한 식당을 확인한다.
+미확인 식당부터 조회하고 이후에는 `external_data_refreshed_at`이 오래된 순서로 처리한다. 영구 폐업과 Details 404는 각각 `GOOGLE_CLOSED_PERMANENTLY`, `GOOGLE_NOT_FOUND`로 기록한다.
+영업을 재개하면 Google 자동 제외만 해제한다. 수동으로 해제하려면 위의 되돌리기 SQL을 실행한다. Google이 계속 폐업 또는 404를 반환하면 다음 확인 때 다시 자동 제외될 수 있다.
+
+- `RESTAURANT_STATUS_REFRESH_ENABLED`로 작업을 끄고, `RESTAURANT_STATUS_REFRESH_DAILY_LIMIT`과 `RESTAURANT_STATUS_REFRESH_CRON`으로 한도와 실행 시각을 바꾼다. 로컬 프로필과 Gradle 테스트에서는 꺼져 있다.
+- 관리자 운영 상태에서 `status_details` 호출 수와 무료 한도 차감 전 예상 비용을 확인한다. Pro SKU 무료 한도는 동일 SKU의 다른 사용량과 합산되며, 기본 한도에서 작업 자체의 사용량은 31일 기준 최대 4,030건이다.
+- 운영 로그에 식당 ID, Place ID, 이전·새 제외 사유와 확인한 상태가 남는다. 404 이외 호출 오류는 해당 식당의 확인 시각을 갱신하지 않아 다음 실행에서 재시도할 수 있다.

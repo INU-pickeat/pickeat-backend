@@ -1,6 +1,5 @@
 package com.pickeat.pickeatbackend.domain.restaurant.service;
 
-import com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlaceResponse;
 import com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlacesClient;
 import com.pickeat.pickeatbackend.domain.restaurant.entity.DataProvider;
 import com.pickeat.pickeatbackend.domain.restaurant.entity.Restaurant;
@@ -24,15 +23,18 @@ public class RestaurantContactBackfillJob {
 
     private final RestaurantRepository restaurantRepository;
     private final GooglePlacesClient googlePlacesClient;
+    private final RestaurantService restaurantService;
     private final int monthlyLimit;
 
     public RestaurantContactBackfillJob(
             RestaurantRepository restaurantRepository,
             GooglePlacesClient googlePlacesClient,
+            RestaurantService restaurantService,
             @Value("${contact-backfill.monthly-limit:1000}") int monthlyLimit
     ) {
         this.restaurantRepository = restaurantRepository;
         this.googlePlacesClient = googlePlacesClient;
+        this.restaurantService = restaurantService;
         this.monthlyLimit = monthlyLimit;
     }
 
@@ -44,11 +46,8 @@ public class RestaurantContactBackfillJob {
         int failed = 0;
         for (Restaurant restaurant : targets) {
             try {
-                GooglePlaceResponse place = googlePlacesClient.findContact(restaurant.getGooglePlaceId());
-                GooglePlaceResponse.OpeningHours hours = place.regularOpeningHours();
-                restaurant.updateOpeningHours(OpeningHours.toWeekMinutes(hours));
-                restaurant.updateContactFromGoogle(place.nationalPhoneNumber(), OpeningHours.toText(hours));
-                restaurantRepository.save(restaurant);
+                String placeId = restaurant.getGooglePlaceId();
+                restaurantService.backfillGoogleContact(placeId, googlePlacesClient.findContact(placeId));
                 filled++;
             } catch (RuntimeException exception) {
                 // 실패한 식당은 contactFetchedAt이 비어 있으므로 다음 달에 다시 시도한다.

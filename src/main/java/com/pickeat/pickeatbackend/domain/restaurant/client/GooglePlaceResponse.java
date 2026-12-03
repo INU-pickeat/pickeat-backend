@@ -22,8 +22,34 @@ public record GooglePlaceResponse(
     Boolean allowsDogs,
     OpeningHours regularOpeningHours,
     String nationalPhoneNumber,
-    ParkingOptions parkingOptions
+    ParkingOptions parkingOptions,
+    String businessStatus
 ) {
+    public GooglePlaceResponse(
+            String id,
+            DisplayName displayName,
+            String formattedAddress,
+            Location location,
+            Double rating,
+            Integer userRatingCount,
+            String googleMapsUri,
+            List<Attribution> attributions,
+            String primaryType,
+            List<String> types,
+            PriceRange priceRange,
+            Boolean goodForChildren,
+            Boolean goodForGroups,
+            Boolean menuForChildren,
+            Boolean allowsDogs,
+            OpeningHours regularOpeningHours,
+            String nationalPhoneNumber,
+            ParkingOptions parkingOptions
+    ) {
+        this(id, displayName, formattedAddress, location, rating, userRatingCount, googleMapsUri, attributions,
+                primaryType, types, priceRange, goodForChildren, goodForGroups, menuForChildren, allowsDogs,
+                regularOpeningHours, nationalPhoneNumber, parkingOptions, null);
+    }
+
     public GooglePlaceResponse(
             String id,
             DisplayName displayName,
