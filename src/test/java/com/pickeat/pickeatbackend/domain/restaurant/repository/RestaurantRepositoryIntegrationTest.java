@@ -1,7 +1,6 @@
 package com.pickeat.pickeatbackend.domain.restaurant.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlaceResponse;
 import com.pickeat.pickeatbackend.domain.restaurant.entity.DataProvider;
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -138,17 +136,26 @@ class RestaurantRepositoryIntegrationTest {
     }
 
     @Test
-    @DisplayName("영업 재개를 저장하기 직전에 운영자 제외가 기록되면 Google 갱신이 충돌로 실패한다")
-    void rejectsRecoveryWhenOperatorExclusionChangedAfterRead() {
-        String placeId = "status-operator-race";
-        Restaurant restaurant = restaurantService.upsertFromGoogle(place(placeId, "CLOSED_PERMANENTLY"));
+    @DisplayName("먼저 저장된 갱신이 있어도 후속 Google upsert가 완료되고 변경하지 않은 운영자 제외가 유지된다")
+    void upsertsAfterAnotherWriteWithoutOverwritingUnchangedExclusion() {
+        String placeId = "status-upsert-race";
+        Restaurant restaurant = restaurantService.upsertFromGoogle(place(placeId, "OPERATIONAL"));
         restaurantRepository.flush();
-        jdbcTemplate.update("UPDATE restaurants SET excluded_at = now(), excluded_reason = '신고 확인' WHERE id = ?",
-                restaurant.getId());
+
+        // 같은 식당을 읽은 뒤 다른 작업이 먼저 기록한 상태를 재현한다.
+        jdbcTemplate.update("""
+                UPDATE restaurants
+                SET external_data_refreshed_at = '2000-01-01', excluded_at = now(), excluded_reason = '신고 확인'
+                WHERE id = ?
+                """, restaurant.getId());
 
         restaurantService.upsertFromGoogle(place(placeId, "OPERATIONAL"));
+        restaurantRepository.flush();
 
-        assertThatThrownBy(restaurantRepository::flush).isInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(exclusionReason(placeId)).isEqualTo("신고 확인");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT external_data_refreshed_at > '2000-01-01' FROM restaurants WHERE id = ?",
+                Boolean.class, restaurant.getId())).isTrue();
     }
 
     private String exclusionReason(String placeId) {

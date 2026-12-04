@@ -23,13 +23,9 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
-import org.hibernate.annotations.OptimisticLockType;
-import org.hibernate.annotations.OptimisticLocking;
 
 @Entity
 @DynamicUpdate
-// 변경 컬럼의 이전 값까지 확인해 먼저 기록된 운영자 제외를 보존한다.
-@OptimisticLocking(type = OptimisticLockType.DIRTY)
 @Table(name = "restaurants")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -266,6 +262,7 @@ public class Restaurant {
         this.openingWeekMinutes = openingWeekMinutes;
     }
 
+    // ponytail: 조회 직후 운영자가 SQL로 제외하면 Google 폐업·영업 재개 갱신이 운영자 제외를 덮거나 풀 수 있다. 현재 규모에서는 허용하고, 문제가 되면 해당 행만 SELECT ... FOR UPDATE로 다시 읽는다.
     public void updateGoogleBusinessStatus(String businessStatus) {
         Instant now = Instant.now();
         externalDataRefreshedAt = now;
