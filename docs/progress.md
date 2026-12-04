@@ -15,7 +15,9 @@
 
 ## 구현 현황
 
-- [ ] Google 보충 동시 갱신의 추천 오류 수정
+- [x] Google 보충 동시 갱신의 추천 오류 수정 (PR #94)
+  - 로컬 PostGIS에서 `./gradlew test` 749건과 `git diff --check` 통과. Google 실호출과 운영 접속은 생략했다.
+  - 이미 읽은 식당에 운영자 제외가 기록된 직후 Google 판정으로 제외 상태가 바뀌는 경우는 운영 문서에 기록했다.
 
 - [x] Google 영업 상태를 추천과 저장된 식당에 반영 (PR #93)
   - `./gradlew test` 로컬 PostGIS에서 749건 통과. `git diff --check` 통과.
