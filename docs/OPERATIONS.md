@@ -45,7 +45,7 @@ WHERE restaurant_id = :restaurant_id AND status = 'PENDING';
 COMMIT;
 ```
 
-`excluded_at`이 찍힌 식당은 추천 후보 조회(`Restaurant.findWithinRadius`)에서 빠진다. 앱은 Google 자동 판정에도 두 제외 컬럼을 사용한다. 운영자 메모에는 자동 판정 전용 사유 `GOOGLE_CLOSED_PERMANENTLY`, `GOOGLE_NOT_FOUND`를 쓰지 않는다. 같은 Place ID가 영업 재개로 확인되어도 운영자 제외 사유는 유지된다.
+`excluded_at`이 찍힌 식당은 추천 후보 조회(`Restaurant.findWithinRadius`)에서 빠진다. 앱은 Google 자동 판정에도 두 제외 컬럼을 사용한다. 운영자 메모에는 자동 판정 전용 사유 `GOOGLE_CLOSED_PERMANENTLY`, `GOOGLE_NOT_FOUND`를 쓰지 않는다. Google 갱신은 조회 시점에 확인한 운영자 제외 사유를 유지한다. 단, 앱이 식당을 읽은 직후 수동 제외가 기록되고 같은 갱신이 Google 판정으로 제외 상태를 바꾸면 운영자 사유가 덮이거나 제외가 풀릴 수 있다.
 식당 상세·Pick 기록·후기는 그대로 보인다.
 
 정보 오류(`WRONG_INFO`·`WRONG_CATEGORY`)는 빼지 않고 값을 고친 뒤 `ACCEPTED`로 닫아도 된다.
