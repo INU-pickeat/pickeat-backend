@@ -3,6 +3,7 @@ package com.pickeat.pickeatbackend.domain.restaurant.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.pickeat.pickeatbackend.domain.restaurant.client.GooglePlaceResponse;
@@ -232,16 +233,17 @@ class RestaurantServiceTest {
     }
 
     @Test
-    @DisplayName("신규 식당이면 새로 생성해서 저장한다")
-    void createsNewRestaurantWhenNotExisting() {
+    @DisplayName("신규 coffee_shop 식당을 카페·디저트로 저장한다")
+    void storesNewCoffeeShopAsCafeDessert() {
         when(restaurantRepository.findByGooglePlaceId("place-1")).thenReturn(Optional.empty());
         when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Restaurant saved = restaurantService.upsertFromGoogle(place("korean_restaurant", 4.5));
+        Restaurant saved = restaurantService.upsertFromGoogle(place("coffee_shop", 4.5));
 
+        verify(restaurantRepository).save(saved);
         assertThat(saved.getGooglePlaceId()).isEqualTo("place-1");
         assertThat(saved.getName()).isEqualTo("맛있는 식당");
-        assertThat(saved.getFoodCategory()).isEqualTo(FoodCategory.KOREAN);
+        assertThat(saved.getFoodCategory()).isEqualTo(FoodCategory.CAFE_DESSERT);
         assertThat(saved.getExternalRating()).isEqualByComparingTo(BigDecimal.valueOf(4.5));
     }
 
