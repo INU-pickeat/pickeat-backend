@@ -46,8 +46,10 @@ public record FeedResponse(List<Item> items, Long nextCursor) {
             );
         }
 
-        // 피드 카드 썸네일: 후기 첫 번째 사진. 사진 필수화(2026-10-21) 이전 후기는 사진이 없을 수 있어 null이다.
         private static String thumbnailUrl(Review review) {
+            if (review.getThumbnailUrl() != null) {
+                return review.getThumbnailUrl();
+            }
             List<String> imageUrls = review.getImageUrls();
             return imageUrls.isEmpty() ? null : imageUrls.get(0);
         }
