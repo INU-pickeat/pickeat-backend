@@ -44,12 +44,12 @@
 | FoodCategory | Google primaryType |
 |---|---|
 | KOREAN | `korean_restaurant`, `korean_barbecue_restaurant`, `chicken_restaurant`, `chicken_wings_restaurant`, `seafood_restaurant`, `noodle_shop` |
-| JAPANESE | `japanese_restaurant`, `ramen_restaurant`, `japanese_izakaya_restaurant` |
-| CHINESE | `chinese_restaurant` |
-| WESTERN | `western_restaurant`, `italian_restaurant`, `european_restaurant`, `sandwich_shop`, `brunch_restaurant` |
-| CAFE_DESSERT | `cafe`, `dessert_shop` |
-| PUB_BAR | `bar`, `pub`, `wine_bar`, `cocktail_bar`, `sports_club`, `gastropub`, `brewpub`, `brewery`, `lounge_bar`, `hookah_bar`, `irish_pub`, `beer_garden`, `bar_and_grill` |
-| OTHER | 위 6개 카테고리에 속하지 않는 Google Food and Drink 허용 타입 |
+| JAPANESE | `japanese_restaurant`, `ramen_restaurant`, `japanese_curry_restaurant`, `japanese_izakaya_restaurant`, `sushi_restaurant`, `tonkatsu_restaurant`, `yakiniku_restaurant`, `yakitori_restaurant` |
+| CHINESE | `chinese_restaurant`, `cantonese_restaurant`, `chinese_noodle_restaurant`, `dim_sum_restaurant`, `dumpling_restaurant`, `hot_pot_restaurant`, `taiwanese_restaurant` |
+| WESTERN | `western_restaurant`, `italian_restaurant`, `european_restaurant`, `sandwich_shop`, `brunch_restaurant`, `fast_food_restaurant`, `hamburger_restaurant`, `pizza_restaurant`, `hot_dog_restaurant` |
+| CAFE_DESSERT | `cafe`, `dessert_shop`, `coffee_shop`, `ice_cream_shop`, `pastry_shop`, `acai_shop` |
+| PUB_BAR | `bar`, `pub`, `wine_bar`, `cocktail_bar`, `sports_club`, `gastropub`, `brewpub`, `brewery`, `lounge_bar`, `hookah_bar`, `irish_pub`, `beer_garden`, `bar_and_grill`, `sports_bar` |
+| OTHER | `afghani_restaurant`, `african_restaurant`, `american_restaurant`, `argentinian_restaurant`, `asian_fusion_restaurant`, `asian_restaurant`, `australian_restaurant`, `austrian_restaurant`, `bangladeshi_restaurant`, `barbecue_restaurant`, `basque_restaurant`, `bavarian_restaurant`, `belgian_restaurant`, `brazilian_restaurant`, `british_restaurant`, `burmese_restaurant`, `cajun_restaurant`, `cambodian_restaurant`, `caribbean_restaurant`, `chilean_restaurant`, `colombian_restaurant`, `croatian_restaurant`, `cuban_restaurant`, `czech_restaurant`, `danish_restaurant`, `dutch_restaurant`, `eastern_european_restaurant`, `ethiopian_restaurant`, `filipino_restaurant`, `french_restaurant`, `fusion_restaurant`, `german_restaurant`, `greek_restaurant`, `hawaiian_restaurant`, `indian_restaurant`, `indonesian_restaurant`, `irish_restaurant`, `israeli_restaurant`, `latin_american_restaurant`, `lebanese_restaurant`, `malaysian_restaurant`, `mediterranean_restaurant`, `mexican_restaurant`, `middle_eastern_restaurant`, `mongolian_barbecue_restaurant`, `moroccan_restaurant`, `pakistani_restaurant`, `persian_restaurant`, `peruvian_restaurant`, `polish_restaurant`, `portuguese_restaurant`, `romanian_restaurant`, `russian_restaurant`, `scandinavian_restaurant`, `south_american_restaurant`, `south_indian_restaurant`, `spanish_restaurant`, `sri_lankan_restaurant`, `steak_house`, `swiss_restaurant`, `thai_restaurant`, `tex_mex_restaurant`, `shawarma_restaurant`, `tibetan_restaurant`, `turkish_restaurant`, `ukrainian_restaurant`, `vietnamese_restaurant` |
 
 미매핑 유형 정책은 2026-09-22에 변경했다. 기존 6개 카테고리 밖의 멕시칸·태국·인도·베트남·아시안 등 Google Food and Drink 타입은 `OTHER`로 분류한다. `cat_cafe`, `dog_cafe`, `hotel` 등 명시 제외 타입과 Food and Drink 허용 목록에 없는 알려지지 않은 타입은 제외한다. Google 타입 목록이 바뀌어도 임의의 신규 타입이 자동으로 `OTHER`에 들어가지 않도록 허용 목록을 코드와 문서에서 함께 관리한다.
 
@@ -62,6 +62,14 @@
 ## 결정 기록 (최신순)
 
 구현 당시의 판단과 결과다. 현재 규칙과 다르면 현재 규칙이 우선이다.
+
+### 누락된 Google 하위 유형 분류 및 기존 데이터 보정 (2026-12-07)
+
+- 운영에서 10월 7일~11월 28일 유입된 식당 중 제외되지 않았고 기본 음식 카테고리가 비어 있는 217곳을 확인했다. Place Details 조회는 217곳 모두 성공했다. 반환된 주 유형이 매핑에 없었고 이름 키워드로도 분류되지 않아 추천 후보에서 빠졌다.
+- 관찰된 8개 유형을 추가했다. `coffee_shop` 166곳, `ice_cream_shop` 39곳, `pastry_shop` 5곳, `acai_shop` 1곳은 `CAFE_DESSERT`, `sports_bar` 2곳은 `PUB_BAR`, `hot_dog_restaurant` 2곳은 패스트푸드·햄버거와 같은 `WESTERN`, `tex_mex_restaurant`와 `shawarma_restaurant` 각 1곳은 `OTHER`로 분류한다.
+- V39는 217개 Place ID로 일치하는 행의 `food_category IS NULL`인 경우만 분류한다. 기존 기본 카테고리와 보조 카테고리를 보존한다.
+- Nearby 보충 검색은 부족한 카테고리의 유형을 합쳐 50개씩 호출한다. 유형 수는 한식 6→6, 일식 8→8, 중식 7→7, 양식 8→9, 카페·디저트 2→6, 주점 13→14, 기타 65→67이다. 단일 카테고리는 기타가 2회, 나머지는 1회로 유지된다. 7개를 모두 보충할 때 109→117개로 3회가 유지된다.
+- 비어 있지 않은 카테고리 조합 127개를 전수 계산했다. 9개 조합에서 100개 경계를 넘어 Nearby 호출이 2→3회로 늘어난다. 모두 기타를 포함하며 변경 전 94~100개, 변경 후 101~104개다. 예를 들어 기타·한식·일식·중식·주점은 99→102개다. 50개 경계를 새로 넘는 조합은 없다.
 
 ### 추천의 Google 보충 동시 갱신 (2026-12-04)
 

@@ -31,7 +31,7 @@ class FoodCategoryTest {
         assertThat(types).containsExactlyInAnyOrder(
                 "chinese_restaurant", "cantonese_restaurant", "chinese_noodle_restaurant",
                 "dim_sum_restaurant", "dumpling_restaurant", "hot_pot_restaurant", "taiwanese_restaurant",
-                "cafe", "dessert_shop");
+                "cafe", "dessert_shop", "coffee_shop", "ice_cream_shop", "pastry_shop", "acai_shop");
     }
 
     @ParameterizedTest
@@ -59,6 +59,14 @@ class FoodCategoryTest {
             "pizza_restaurant, WESTERN",
             "cafe, CAFE_DESSERT",
             "dessert_shop, CAFE_DESSERT",
+            "hot_dog_restaurant, WESTERN",
+            "coffee_shop, CAFE_DESSERT",
+            "ice_cream_shop, CAFE_DESSERT",
+            "pastry_shop, CAFE_DESSERT",
+            "acai_shop, CAFE_DESSERT",
+            "sports_bar, PUB_BAR",
+            "tex_mex_restaurant, OTHER",
+            "shawarma_restaurant, OTHER",
             "irish_pub, PUB_BAR",
             "cocktail_bar, PUB_BAR",
             "sports_club, PUB_BAR",
