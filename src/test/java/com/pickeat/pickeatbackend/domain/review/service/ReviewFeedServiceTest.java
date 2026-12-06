@@ -26,6 +26,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class ReviewFeedServiceTest {
@@ -71,18 +72,23 @@ class ReviewFeedServiceTest {
     }
 
     @Test
-    @DisplayName("썸네일은 후기 첫 사진이고, 사진 없는 예전 후기는 null이다")
+    @DisplayName("별도 썸네일을 우선하고, 없으면 첫 사진을 사용하며, 사진도 없으면 null이다")
     void fillsThumbnailUrl() {
         Review withImages = ReviewFixtures.review(
                 103L, pick, ReviewVisibility.PUBLIC, "사진 있음", List.of("https://img/a.jpg", "https://img/b.jpg"));
+        Review withThumbnail = ReviewFixtures.review(32L, pick, ReviewVisibility.PUBLIC, "썸네일 있음",
+                List.of("https://img/reviews/1/old.jpg"));
+        String thumbnail = "https://img/reviews/1/thumbnails/old.jpg";
+        ReflectionTestUtils.setField(withThumbnail, "thumbnailUrl", thumbnail);
         Review noImage = ReviewFixtures.review(102L, pick, ReviewVisibility.PUBLIC, "사진 없음", List.of());
-        when(reviewRepository.findPublicFeed(any(Pageable.class))).thenReturn(List.of(withImages, noImage));
-        when(reviewLikeRepository.findLikeStats(VIEWER_ID, List.of(103L, 102L))).thenReturn(List.of());
+        when(reviewRepository.findPublicFeed(any(Pageable.class))).thenReturn(List.of(withImages, noImage, withThumbnail));
+        when(reviewLikeRepository.findLikeStats(VIEWER_ID, List.of(103L, 102L, 32L))).thenReturn(List.of());
 
         FeedResponse response = reviewFeedService.getFeed(VIEWER_ID, null, 20);
 
         assertThat(response.items()).extracting(FeedResponse.Item::thumbnailUrl)
-                .containsExactly("https://img/a.jpg", null);
+                .containsExactly("https://img/a.jpg", null, thumbnail);
+        assertThat(response.items().get(2).imageUrls()).containsExactly("https://img/reviews/1/old.jpg");
     }
 
     @Test

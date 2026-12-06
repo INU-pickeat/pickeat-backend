@@ -63,6 +63,9 @@ public class Review {
     @Column(length = 1000)
     private String content;
 
+    @Column(name = "thumbnail_url", length = 500, insertable = false, updatable = false)
+    private String thumbnailUrl;
+
     // 선택 입력. 작성자가 고른 1인당 지출 구간이다.
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
