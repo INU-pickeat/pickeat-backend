@@ -176,17 +176,22 @@ public class RecommendationService {
                 + ":" + radiusMeters;
     }
 
-    // 점수 내림차순. 주차 조건을 켜면 주차 가능(TRUE) 식당을 점수와 관계없이 모름(NULL) 식당보다 앞에 둔다.
+    // 주차 조건을 켜면 주차 가능 식당부터 정렬하고, 이어서 영업 확인 여부와 점수 내림차순으로 정렬한다.
     // 저장 순위(1~10위)가 이 순서라 제외 후 대체도 같은 순서를 따른다.
     private Comparator<ScoredCandidate> candidateOrder(boolean parkingRequired) {
         Comparator<ScoredCandidate> byScore =
                 Comparator.comparingDouble((ScoredCandidate c) -> c.breakdown().totalScore()).reversed();
+        Comparator<ScoredCandidate> byOpeningHours = Comparator.comparing((ScoredCandidate c) -> {
+            int[] weekMinutes = c.restaurant().getOpeningWeekMinutes();
+            return weekMinutes == null || weekMinutes.length == 0;
+        });
+        Comparator<ScoredCandidate> byOpeningHoursThenScore = byOpeningHours.thenComparing(byScore);
         if (!parkingRequired) {
-            return byScore;
+            return byOpeningHoursThenScore;
         }
         return Comparator.comparing(
                 (ScoredCandidate c) -> !Boolean.TRUE.equals(c.restaurant().getParkingAvailable()))
-                .thenComparing(byScore);
+                .thenComparing(byOpeningHoursThenScore);
     }
 
     // 반경을 고르지 않았을 때의 지역 기본값. 선택지·검증은 SearchRadius 참고.

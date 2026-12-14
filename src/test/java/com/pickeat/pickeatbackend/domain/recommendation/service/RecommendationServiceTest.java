@@ -253,6 +253,70 @@ class RecommendationServiceTest {
     }
 
     @Test
+    @DisplayName("영업 중으로 확인된 식당을 점수가 더 높은 영업시간 미확인 식당보다 먼저 추천한다")
+    void ranksKnownOpeningHoursAheadOfHigherScores() {
+        stubPersistence();
+        stubEmptyGoogleSearch();
+        RestaurantCandidate emptyHours = parkingCandidate(2L, 4.0, null);
+        emptyHours.restaurant().updateOpeningHours(new int[0]);
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of(
+                parkingCandidate(1L, 5.0, null),
+                emptyHours,
+                alwaysOpenCandidate(3L, 3.0, null)));
+
+        RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
+
+        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId)
+                .containsExactly(3L, 1L, 2L);
+        assertThat(response.items().get(0).score()).isLessThan(response.items().get(2).score());
+    }
+
+    @Test
+    @DisplayName("영업 중으로 확인된 식당이 5곳 미만이면 영업시간 미확인 식당으로 채운다")
+    void fillsTopFiveWithUnknownOpeningHoursWhenNeeded() {
+        stubPersistence();
+        stubEmptyGoogleSearch();
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of(
+                parkingCandidate(1L, 5.0, null),
+                alwaysOpenCandidate(2L, 3.5, null),
+                parkingCandidate(3L, 4.5, null),
+                alwaysOpenCandidate(4L, 3.0, null),
+                parkingCandidate(5L, 4.0, null),
+                alwaysOpenCandidate(6L, 3.2, null)));
+
+        RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
+
+        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId)
+                .containsExactly(2L, 6L, 4L, 1L, 3L);
+    }
+
+    @Test
+    @DisplayName("주차 조건을 켜면 주차 가능 여부, 영업시간 확인 여부, 점수 순으로 저장한다")
+    void storesCandidatesByParkingThenOpeningHoursThenScore() {
+        stubPersistence();
+        stubEmptyGoogleSearch();
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of(
+                parkingCandidate(1L, 5.0, null),
+                alwaysOpenCandidate(2L, 4.0, null),
+                parkingCandidate(3L, 5.0, true),
+                alwaysOpenCandidate(4L, 3.5, true),
+                alwaysOpenCandidate(5L, 4.5, false),
+                alwaysOpenCandidate(6L, 4.0, true),
+                parkingCandidate(7L, 4.5, true)));
+        ArgumentCaptor<List<RecommendationCandidate>> captor = ArgumentCaptor.forClass(List.class);
+
+        RecommendationResponse response = recommendationService.recommend(requestWithParking(true), 1L);
+
+        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId)
+                .containsExactly(6L, 4L, 3L, 7L, 2L);
+        verify(candidateRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).extracting(candidate -> candidate.getRestaurant().getId())
+                .containsExactly(6L, 4L, 3L, 7L, 2L, 1L);
+        assertThat(captor.getValue()).extracting(RecommendationCandidate::getResultRank)
+                .containsExactly(1, 2, 3, 4, 5, 6);
+    }
+
+    @Test
     @DisplayName("후보가 5개보다 많으면 점수가 높은 상위 5개만 반환한다")
     void returnsOnlyTopFiveWhenMoreThanFiveCandidatesExist() {
         stubPersistence();
@@ -920,6 +984,12 @@ class RecommendationServiceTest {
                 .build();
         ReflectionTestUtils.setField(restaurant, "id", id);
         return new RestaurantCandidate(restaurant, 200);
+    }
+
+    private RestaurantCandidate alwaysOpenCandidate(long id, double rating, Boolean parkingAvailable) {
+        RestaurantCandidate candidate = parkingCandidate(id, rating, parkingAvailable);
+        candidate.restaurant().updateOpeningHours(new int[] {0, 7 * 1440});
+        return candidate;
     }
 
     @Test
