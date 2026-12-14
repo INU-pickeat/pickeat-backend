@@ -1,13 +1,45 @@
-# Pick Eat Backend
+# Pick Eat
 
-PickEat 프로젝트의 백엔드 서버입니다.
+> 오늘 뭐 먹지? 고민은 Pick Eat이 대신합니다.
+
+지금 있는 곳, 같이 먹는 사람, 당기는 음식만 고르면 근처 식당 중 **오늘 딱 맞는 다섯 곳**을 골라 주는 맛집 선택 서비스입니다. 인천대학교 미디어디자인 졸업전시 협업 프로젝트로 시작해 실제 서비스로 운영하고 있습니다.
+
+| | |
+|---|---|
+| 서비스 | [www.pickeat.kr](https://www.pickeat.kr) |
+| API | `https://api.pickeat.kr` (2026-10-04부터 운영) |
+| 레포 | 백엔드(이 레포) · [웹 프론트](https://github.com/INU-pickeat/pickeat-frontend) · [앱](https://github.com/INU-pickeat/pickeat-app) |
+
+## 왜 만들었나
+
+밥 한 끼 고르는 데 지도 앱을 열고, 검색하고, 리뷰를 몇 개씩 읽다가 결국 늘 가던 곳에 갑니다. 선택지가 너무 많아서 생기는 피로입니다. Pick Eat은 선택지를 **다섯 개로 줄여 주는 것**에 집중합니다. 정보는 충분히 보되, 결정은 몇 번의 탭으로 끝나게 하는 것이 목표입니다.
+
+## 이렇게 씁니다
+
+1. **조건 고르기** — 위치와 걸을 수 있는 거리(500m~5km), 누구와 먹는지(데이트·가족·아이·혼밥·단체·반려견), 먹고 싶은 음식(한식·일식·중식·양식·카페·디저트·술집·기타)을 고릅니다. 가격대와 주차는 필요할 때만.
+2. **다섯 곳 받기** — 지금 문을 연 식당 중 다섯 곳을 추천합니다. 마음에 안 드는 곳은 이유(너무 멀어요, 비싸요 등)를 골라 빼면 다음 후보가 그 자리를 채웁니다.
+3. **골라서 남기기** — 한 곳을 픽하면 네이버·카카오 지도로 길을 안내합니다. 다녀와서 사진과 키워드로 후기를 남기면 내 지도와 캘린더에 쌓이고, 공개하면 다른 사람의 피드에 올라갑니다.
+
+## 추천은 이렇게 고릅니다
+
+- **믿을 만한 평점.** 리뷰 1개짜리 5.0점이 리뷰 수백 개의 4.5점을 이기지 않도록 리뷰 수로 평점을 보정합니다.
+- **걸어갈 만한 거리.** 고른 반경 안에서 가까울수록 점수를 더 주되, 1km 안에서는 거리보다 평점을 더 믿습니다.
+- **함께 먹는 사람.** 동행에 어울리는 식당에 가산점을 주고, 데이트라면 프랜차이즈는 뺍니다.
+- **지금 갈 수 있는 곳.** 30분 뒤 영업 중인 식당만 추천하고, 영업시간이 확인된 식당을 먼저 보여 줍니다. 폐업한 가게는 매일 새벽 일부씩 Google 영업 상태를 다시 확인해 자동으로 뺍니다.
+- **빈자리는 실시간으로.** DB에 후보가 부족한 지역·음식 종류만 Google Places에서 보충해, 처음 가 보는 동네에서도 추천이 비지 않습니다.
+
+## 숫자로 보면
+
+- 추천 대상 식당 약 4,900곳(2026-12 기준), 음식 종류 7가지, 동행 유형 6가지
+- EC2 t3.micro 한 대에 앱·PostGIS·Nginx를 함께 운영하고, 배포가 실패하면 직전 버전으로 자동 롤백합니다(2026-11-10 실측 약 87초)
+- 공개 피드 첫 화면 이미지를 기존 후기 기준 약 49MB에서 2.4MB로 줄였습니다
 
 ## 기술 스택
 
-- Java 21, Spring Boot 4.1.1
-- Spring Data JPA, Flyway (PostgreSQL + PostGIS)
-- Spring Security + JWT (자체 로그인)
-- springdoc-openapi (Swagger UI)
+- Java 21, Spring Boot 4.1.1, Spring Data JPA, Flyway
+- PostgreSQL + PostGIS(반경 검색), Google Places API(New)
+- Spring Security + JWT(자체 로그인, 이메일 인증, 갱신 토큰 교체)
+- AWS S3 + CloudFront(후기 사진), GitHub Actions CI/CD, springdoc-openapi
 
 ## 로컬 실행
 
@@ -68,7 +100,10 @@ Swagger UI는 `local` 프로필에서 인증 없이 켜지고, 운영은 `SWAGGE
 통합 테스트는 로컬 `pick_eat` 데이터베이스에 Flyway 마이그레이션을 적용합니다. PostgreSQL에
 PostGIS가 설치되어 있어야 하며, CI에서는 별도의 PostGIS 서비스 데이터베이스를 사용합니다.
 
-## 현재 구현 범위
+## 구현된 기능 상세
+
+<details>
+<summary>API별 구현 범위 펼치기</summary>
 
 **M1 Restaurant, M2 Recommendation, M3 Pick 마일스톤 완료, 운영 배포 완료(`https://api.pickeat.kr`). Phase 2의 Review·공개 피드·좋아요·후기 요약과 회원가입 이메일 인증(2026-10-07 운영 검증) 구현.**
 
@@ -117,6 +152,8 @@ PostGIS가 설치되어 있어야 하며, CI에서는 별도의 PostGIS 서비�
 이 고정 25곳은 탐색 화면용이며 M2 위치 기반 추천의 후보 정책을 대신하지 않습니다. 이후 Pick, 후기·피드와 행동 데이터가 충분해지면 동적 인기맛집으로 확장합니다.
 
 가짜 식당과 임의 좌표는 운영 DB용 Flyway 시드에 넣지 않습니다. 확정 목록은 [`src/main/resources/curated/discovery-spots.csv`](src/main/resources/curated/discovery-spots.csv)에 정리했고, Google Places에서 검증한 좌표·Place ID로 V14 실제 탐색 시드를 작성했고, 2026-10-08 V25에서 사진과 어긋난 식당·순서를 정정했습니다.
+
+</details>
 
 ## 진행 현황
 
