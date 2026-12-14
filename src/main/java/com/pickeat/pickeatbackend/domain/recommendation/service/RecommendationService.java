@@ -29,34 +29,38 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.stream.Collectors;
 import java.util.random.RandomGenerator;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // DB 우선, 부족할 때만 Google 하이브리드(M2 계약 개편). DB에서 카테고리·가격·데이트 프랜차이즈
 // 필터를 통과한 유효 후보가 합계 10개 미만이거나, 요청한 카테고리 중 5개 미만인 카테고리가 있으면
-// 부족한 카테고리만 Google Places로 보충한다. 상위 10개를 세션 후보로
-// 저장하고(1~5위 노출, 6~10위는 제외 시 대체), 응답에는 상위 5개만 반환한다.
+// 부족한 카테고리만 Google Places로 보충한다.
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RecommendationService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final Duration ARRIVAL_MARGIN = Duration.ofMinutes(30);
     private static final int TOP_RESULT_COUNT = 5;
     private static final int STORED_CANDIDATE_COUNT = 10;
+    private static final int SAMPLING_POOL_SIZE = 15;
+    private static final double SAMPLING_TEMPERATURE = 0.05;
     private static final int MIN_DB_CANDIDATES_BEFORE_GOOGLE = 10;
     private static final int MIN_DB_CANDIDATES_PER_CATEGORY = 5;
     private static final Duration GOOGLE_FILL_COOLDOWN = Duration.ofHours(6);
@@ -97,6 +101,23 @@ public class RecommendationService {
     private final RecommendationExclusionRepository exclusionRepository;
     private final MemberRepository memberRepository;
     private final ReviewSummaryService reviewSummaryService;
+    private final RandomGenerator random;
+
+    @Autowired
+    public RecommendationService(
+            GooglePlacesClient googlePlacesClient,
+            RestaurantService restaurantService,
+            RestaurantRepository restaurantRepository,
+            RecommendationScoreCalculator scoreCalculator,
+            RecommendationSessionRepository sessionRepository,
+            RecommendationCandidateRepository candidateRepository,
+            RecommendationExclusionRepository exclusionRepository,
+            MemberRepository memberRepository,
+            ReviewSummaryService reviewSummaryService
+    ) {
+        this(googlePlacesClient, restaurantService, restaurantRepository, scoreCalculator, sessionRepository,
+                candidateRepository, exclusionRepository, memberRepository, reviewSummaryService, new Random());
+    }
 
     @Transactional
     public RecommendationResponse recommend(RecommendationRequest request, Long memberId) {
@@ -121,10 +142,18 @@ public class RecommendationService {
                     .toList();
         }
 
+        Comparator<ScoredCandidate> byPriority = candidatePriority(request.requiresParking());
+        Comparator<Map.Entry<ScoredCandidate, Double>> samplingOrder =
+                Comparator.comparing(Map.Entry<ScoredCandidate, Double>::getKey, byPriority)
+                        .thenComparing(Map.Entry.comparingByValue(Comparator.reverseOrder()));
         List<ScoredCandidate> topCandidates = candidates.stream()
                 .map(candidate -> score(candidate, request.companionType(), radiusMeters))
-                .sorted(candidateOrder(request.requiresParking()))
+                .sorted(candidateOrder(byPriority))
+                .limit(SAMPLING_POOL_SIZE)
+                .map(candidate -> Map.entry(candidate, samplingKey(candidate)))
+                .sorted(samplingOrder)
                 .limit(STORED_CANDIDATE_COUNT)
+                .map(Map.Entry::getKey)
                 .toList();
 
         RecommendationRequest.PriceRange priceRange = request.priceRange();
@@ -176,22 +205,33 @@ public class RecommendationService {
                 + ":" + radiusMeters;
     }
 
-    // 주차 조건을 켜면 주차 가능 식당부터 정렬하고, 이어서 영업 확인 여부와 점수 내림차순으로 정렬한다.
-    // 저장 순위(1~10위)가 이 순서라 제외 후 대체도 같은 순서를 따른다.
-    private Comparator<ScoredCandidate> candidateOrder(boolean parkingRequired) {
+    private Comparator<ScoredCandidate> candidateOrder(Comparator<ScoredCandidate> byPriority) {
         Comparator<ScoredCandidate> byScore =
                 Comparator.comparingDouble((ScoredCandidate c) -> c.breakdown().totalScore()).reversed();
+        return byPriority.thenComparing(byScore);
+    }
+
+    private Comparator<ScoredCandidate> candidatePriority(boolean parkingRequired) {
         Comparator<ScoredCandidate> byOpeningHours = Comparator.comparing((ScoredCandidate c) -> {
             int[] weekMinutes = c.restaurant().getOpeningWeekMinutes();
             return weekMinutes == null || weekMinutes.length == 0;
         });
-        Comparator<ScoredCandidate> byOpeningHoursThenScore = byOpeningHours.thenComparing(byScore);
         if (!parkingRequired) {
-            return byOpeningHoursThenScore;
+            return byOpeningHours;
         }
         return Comparator.comparing(
                 (ScoredCandidate c) -> !Boolean.TRUE.equals(c.restaurant().getParkingAvailable()))
-                .thenComparing(byOpeningHoursThenScore);
+                .thenComparing(byOpeningHours);
+    }
+
+    // 같은 등급에서 exp(score / T)에 비례하는 가중치로 비복원 추출한 순서와 같다.
+    private double samplingKey(ScoredCandidate candidate) {
+        double uniform;
+        do {
+            uniform = random.nextDouble();
+        } while (uniform == 0.0);
+        double gumbel = -Math.log(-Math.log(uniform));
+        return candidate.breakdown().totalScore() + SAMPLING_TEMPERATURE * gumbel;
     }
 
     // 반경을 고르지 않았을 때의 지역 기본값. 선택지·검증은 SearchRadius 참고.

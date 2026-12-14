@@ -77,10 +77,14 @@ class RecommendationServiceTest {
 
     @BeforeEach
     void setUp() {
-        recommendationService = new RecommendationService(
+        recommendationService = serviceWithSeed(42);
+    }
+
+    private RecommendationService serviceWithSeed(long seed) {
+        return new RecommendationService(
                 googlePlacesClient, restaurantService, restaurantRepository, new RecommendationScoreCalculator(),
                 sessionRepository, candidateRepository, exclusionRepository, memberRepository,
-                reviewSummaryService);
+                reviewSummaryService, new Random(seed));
     }
 
     private RecommendationRequest request(CompanionType companionType) {
@@ -183,22 +187,78 @@ class RecommendationServiceTest {
     }
 
     @Test
-    @DisplayName("점수 내림차순으로 정렬되고 순위가 매겨진다")
-    void ranksCandidatesByScoreDescending() {
+    @DisplayName("원점수가 낮은 식당이 앞에 올 수 있고 응답 점수에는 거리 점수 차이만 반영된다")
+    void returnsOriginalScoresInSampledOrder() {
         stubPersistence();
         stubEmptyGoogleSearch();
-        RestaurantCandidate closeHighRated = new RestaurantCandidate(restaurant(FoodCategory.KOREAN, 5.0, null), 0);
-        RestaurantCandidate farLowRated = new RestaurantCandidate(restaurant(FoodCategory.KOREAN, 1.0, null), 4900);
+        RestaurantCandidate closer = new RestaurantCandidate(restaurantWithId(1L, "가까운 식당"), 200);
+        RestaurantCandidate farther = new RestaurantCandidate(restaurantWithId(2L, "먼 식당"), 210);
         when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0))
-                .thenReturn(List.of(farLowRated, closeHighRated));
+                .thenReturn(List.of(farther, closer));
 
-        RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
+        RecommendationResponse response = serviceWithSeed(2).recommend(request(CompanionType.DATE), 1L);
 
-        assertThat(response.items()).hasSize(2);
-        assertThat(response.items().get(0).rank()).isEqualTo(1);
-        assertThat(response.items().get(0).distanceMeters()).isEqualTo(0);
-        assertThat(response.items().get(1).rank()).isEqualTo(2);
-        assertThat(response.items().get(0).score()).isGreaterThan(response.items().get(1).score());
+        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId)
+                .containsExactly(2L, 1L);
+        assertThat(response.items()).extracting(RecommendationResponse.Item::rank).containsExactly(1, 2);
+        assertThat(response.items().getLast().score() - response.items().getFirst().score())
+                .isCloseTo(0.002, org.assertj.core.api.Assertions.within(1e-9));
+    }
+
+    @Test
+    @DisplayName("원점수 순위 16위 이하는 저장하지 않는다")
+    void storesOnlyCandidatesFromTopFifteen() {
+        stubPersistence();
+        List<RestaurantCandidate> candidates = IntStream.rangeClosed(1, 25)
+                .map(rank -> 26 - rank)
+                .mapToObj(rank -> new RestaurantCandidate(restaurantWithId((long) rank, "식당" + rank), rank * 10))
+                .toList();
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(candidates);
+        ArgumentCaptor<List<RecommendationCandidate>> captor = ArgumentCaptor.forClass(List.class);
+
+        serviceWithSeed(99).recommend(request(CompanionType.DATE), 1L);
+
+        verify(candidateRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).hasSize(10)
+                .extracting(candidate -> candidate.getRestaurant().getId())
+                .contains(15L)
+                .allSatisfy(id -> assertThat(id).isBetween(1L, 15L));
+    }
+
+    @Test
+    @DisplayName("시드가 달라지면 15곳 미만에서도 첫 추천 식당이 바뀔 수 있다")
+    void changesFirstResultWithDifferentSeed() {
+        stubPersistence();
+        List<RestaurantCandidate> candidates = IntStream.rangeClosed(1, 12)
+                .mapToObj(id -> parkingCandidate(id, 4.5, null))
+                .toList();
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(candidates);
+        RecommendationRequest request = request(CompanionType.DATE);
+
+        RecommendationResponse first = serviceWithSeed(42).recommend(request, 1L);
+        RecommendationResponse second = serviceWithSeed(99).recommend(request, 1L);
+
+        assertThat(first.items()).hasSize(5);
+        assertThat(second.items()).hasSize(5);
+        assertThat(first.items().getFirst().restaurantId()).isNotEqualTo(second.items().getFirst().restaurantId());
+    }
+
+    @Test
+    @DisplayName("원점수가 크게 앞서는 1위 식당은 고정된 시드 1000개 중 900회 이상 노출된다")
+    void usuallyShowsCandidateWithClearlyHighestScore() {
+        stubPersistence();
+        List<RestaurantCandidate> candidates = IntStream.rangeClosed(1, 15)
+                .mapToObj(id -> parkingCandidate(id, id == 1 ? 5.0 : 4.6, null))
+                .toList();
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(candidates);
+        RecommendationRequest request = request(CompanionType.DATE);
+
+        long shown = new Random(42).longs(1000)
+                .mapToObj(seed -> serviceWithSeed(seed).recommend(request, 1L))
+                .filter(response -> response.items().stream().anyMatch(item -> item.restaurantId().equals(1L)))
+                .count();
+
+        assertThat(shown).isGreaterThanOrEqualTo(900L);
     }
 
     @Test
@@ -266,9 +326,10 @@ class RecommendationServiceTest {
 
         RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
 
-        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId)
-                .containsExactly(3L, 1L, 2L);
-        assertThat(response.items().get(0).score()).isLessThan(response.items().get(2).score());
+        assertThat(response.items().getFirst().restaurantId()).isEqualTo(3L);
+        assertThat(response.items().subList(1, 3)).extracting(RecommendationResponse.Item::restaurantId)
+                .containsExactlyInAnyOrder(1L, 2L);
+        assertThat(response.items().getFirst().score()).isLessThan(response.items().getLast().score());
     }
 
     @Test
@@ -286,13 +347,16 @@ class RecommendationServiceTest {
 
         RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
 
-        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId)
-                .containsExactly(2L, 6L, 4L, 1L, 3L);
+        assertThat(response.items()).hasSize(5);
+        assertThat(response.items().subList(0, 3)).extracting(RecommendationResponse.Item::restaurantId)
+                .containsExactlyInAnyOrder(2L, 4L, 6L);
+        assertThat(response.items().subList(3, 5)).extracting(RecommendationResponse.Item::restaurantId)
+                .isSubsetOf(1L, 3L, 5L).doesNotHaveDuplicates();
     }
 
     @Test
-    @DisplayName("주차 조건을 켜면 주차 가능 여부, 영업시간 확인 여부, 점수 순으로 저장한다")
-    void storesCandidatesByParkingThenOpeningHoursThenScore() {
+    @DisplayName("가중 랜덤 이후에도 주차 가능 여부와 영업시간 확인 여부의 우선순위를 유지한다")
+    void storesCandidatesByParkingThenOpeningHours() {
         stubPersistence();
         stubEmptyGoogleSearch();
         when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of(
@@ -307,17 +371,20 @@ class RecommendationServiceTest {
 
         RecommendationResponse response = recommendationService.recommend(requestWithParking(true), 1L);
 
-        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId)
-                .containsExactly(6L, 4L, 3L, 7L, 2L);
+        List<Long> visibleIds = response.items().stream().map(RecommendationResponse.Item::restaurantId).toList();
         verify(candidateRepository).saveAll(captor.capture());
-        assertThat(captor.getValue()).extracting(candidate -> candidate.getRestaurant().getId())
-                .containsExactly(6L, 4L, 3L, 7L, 2L, 1L);
+        List<Long> savedIds = captor.getValue().stream().map(candidate -> candidate.getRestaurant().getId()).toList();
+        assertThat(savedIds).hasSize(6);
+        assertThat(savedIds.subList(0, 2)).containsExactlyInAnyOrder(4L, 6L);
+        assertThat(savedIds.subList(2, 4)).containsExactlyInAnyOrder(3L, 7L);
+        assertThat(savedIds.subList(4, 6)).containsExactly(2L, 1L);
+        assertThat(visibleIds).containsExactlyElementsOf(savedIds.subList(0, 5));
         assertThat(captor.getValue()).extracting(RecommendationCandidate::getResultRank)
                 .containsExactly(1, 2, 3, 4, 5, 6);
     }
 
     @Test
-    @DisplayName("후보가 5개보다 많으면 점수가 높은 상위 5개만 반환한다")
+    @DisplayName("후보가 5개보다 많으면 부여된 순위의 상위 5개만 반환한다")
     void returnsOnlyTopFiveWhenMoreThanFiveCandidatesExist() {
         stubPersistence();
         stubEmptyGoogleSearch();
@@ -331,10 +398,6 @@ class RecommendationServiceTest {
         assertThat(response.items()).hasSize(5);
         assertThat(response.items()).extracting(RecommendationResponse.Item::rank)
                 .containsExactly(1, 2, 3, 4, 5);
-        assertThat(response.items()).extracting(RecommendationResponse.Item::score)
-                .isSortedAccordingTo(java.util.Comparator.reverseOrder());
-        // 5위(평점 1.0)는 평점 0점, 거리 200m/1km → 0.2 × 0.8 = 0.16
-        assertThat(response.items().get(4).score()).isGreaterThanOrEqualTo(0.16);
     }
 
     @Test
@@ -344,13 +407,18 @@ class RecommendationServiceTest {
         stubEmptyGoogleSearch();
         RestaurantCandidate suitable = new RestaurantCandidate(restaurant(FoodCategory.KOREAN, 3.0, true), 1000);
         RestaurantCandidate notSuitable = new RestaurantCandidate(restaurant(FoodCategory.KOREAN, 3.0, false), 1000);
+        ReflectionTestUtils.setField(suitable.restaurant(), "id", 1L);
+        ReflectionTestUtils.setField(notSuitable.restaurant(), "id", 2L);
         when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0))
                 .thenReturn(List.of(notSuitable, suitable));
 
         RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
 
-        assertThat(response.items().get(0).rank()).isEqualTo(1);
-        assertThat(response.items().get(0).score()).isGreaterThan(response.items().get(1).score());
+        double suitableScore = response.items().stream()
+                .filter(item -> item.restaurantId().equals(1L)).findFirst().orElseThrow().score();
+        double notSuitableScore = response.items().stream()
+                .filter(item -> item.restaurantId().equals(2L)).findFirst().orElseThrow().score();
+        assertThat(suitableScore).isGreaterThan(notSuitableScore);
     }
 
     @Test
@@ -679,11 +747,12 @@ class RecommendationServiceTest {
 
         RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
 
-        // 평점과 거리가 같으므로 순위 차이는 동행 가산점(0.1)에서만 나온다.
-        assertThat(response.items()).extracting(RecommendationResponse.Item::name)
-                .containsExactly("연남 파스타", "연남동 한식당");
-        assertThat(response.items().get(0).score() - response.items().get(1).score())
-                .isCloseTo(0.1, org.assertj.core.api.Assertions.within(1e-9));
+        // 평점과 거리가 같으므로 점수 차이는 동행 가산점(0.1)에서만 나온다.
+        double pastaScore = response.items().stream()
+                .filter(item -> item.name().equals("연남 파스타")).findFirst().orElseThrow().score();
+        double koreanScore = response.items().stream()
+                .filter(item -> item.name().equals("연남동 한식당")).findFirst().orElseThrow().score();
+        assertThat(pastaScore - koreanScore).isCloseTo(0.1, org.assertj.core.api.Assertions.within(1e-9));
     }
 
     @Test
@@ -1007,8 +1076,11 @@ class RecommendationServiceTest {
 
         RecommendationResponse response = recommendationService.recommend(requestWithParking(true), 1L);
 
-        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId)
-                .containsExactly(5L, 3L, 1L, 4L);
+        assertThat(response.items()).hasSize(4);
+        assertThat(response.items().subList(0, 2)).extracting(RecommendationResponse.Item::restaurantId)
+                .containsExactlyInAnyOrder(3L, 5L);
+        assertThat(response.items().subList(2, 4)).extracting(RecommendationResponse.Item::restaurantId)
+                .containsExactlyInAnyOrder(1L, 4L);
         assertThat(response.items()).extracting(RecommendationResponse.Item::parkingAvailable)
                 .containsExactly(true, true, null, null);
         assertThat(response.parkingRequired()).isTrue();
@@ -1017,17 +1089,17 @@ class RecommendationServiceTest {
     }
 
     @Test
-    @DisplayName("주차 조건이 false이거나 생략되면 주차 여부와 관계없이 점수 순서 그대로다")
-    void keepsScoreOrderWhenParkingNotRequired() {
+    @DisplayName("주차 조건이 false이거나 생략되면 주차 가능 식당을 우선하지 않는다")
+    void ignoresParkingPriorityWhenParkingNotRequired() {
         stubPersistence();
         stubEmptyGoogleSearch();
         when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of(
-                parkingCandidate(1L, 5.0, null),
-                parkingCandidate(2L, 4.8, false),
-                parkingCandidate(3L, 2.0, true)));
+                parkingCandidate(1L, 4.5, null),
+                parkingCandidate(2L, 4.5, false),
+                parkingCandidate(3L, 4.5, true)));
 
-        RecommendationResponse omitted = recommendationService.recommend(request(CompanionType.DATE), 1L);
-        RecommendationResponse explicitFalse = recommendationService.recommend(requestWithParking(false), 1L);
+        RecommendationResponse omitted = serviceWithSeed(42).recommend(request(CompanionType.DATE), 1L);
+        RecommendationResponse explicitFalse = serviceWithSeed(42).recommend(requestWithParking(false), 1L);
 
         assertThat(omitted.items()).extracting(RecommendationResponse.Item::restaurantId)
                 .containsExactly(1L, 2L, 3L);
@@ -1052,8 +1124,7 @@ class RecommendationServiceTest {
 
         verify(candidateRepository).saveAll(captor.capture());
         assertThat(captor.getValue()).hasSize(10);
-        assertThat(captor.getValue().subList(0, 2))
-                .extracting(candidate -> candidate.getRestaurant().getId(), RecommendationCandidate::getResultRank)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(12L, 1), org.assertj.core.groups.Tuple.tuple(11L, 2));
+        assertThat(captor.getValue().subList(0, 2)).extracting(candidate -> candidate.getRestaurant().getId())
+                .containsExactlyInAnyOrder(11L, 12L);
     }
 }
