@@ -82,7 +82,7 @@ public class AuthTokenService {
         refreshTokenRepository.deleteByMemberId(memberId);
     }
 
-    private static String generateToken() {
+    static String generateToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
