@@ -5,7 +5,7 @@ springdoc:
     enabled: true
 
 cors:
-  allowed-origins: http://localhost:3000,http://localhost:5173
+  allowed-origins: http://localhost:3000,http://localhost:5173,http://localhost:8081
 
 # 로컬 전용 관리자 비밀번호. 운영은 ADMIN_PASSWORD 환경변수로만 받는다.
 admin:
