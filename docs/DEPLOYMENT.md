@@ -80,6 +80,31 @@ curl -s -o /dev/null -w '%{http_code}\n' https://api.pickeat.kr/api/v1/discovery
 curl -s -o /dev/null -D - -H "Origin: https://www.pickeat.kr" https://api.pickeat.kr/api/v1/discovery-spots | grep -i access-control
 ```
 
+### IP별 요청 제한
+
+Nginx는 접속 IP마다 아래 세 그룹의 처리율을 따로 계산한다. 같은 그룹에 속한 경로는 한도를 공유한다. `nodelay`는 `burst`만큼의 일시 초과 요청을 대기 없이 통과시킨다. 브라우저의 CORS 사전 요청이 실제 API 호출 한도를 소진하지 않도록 `OPTIONS`는 세 그룹 모두에서 집계하지 않는다.
+
+| 그룹 | API 경로 | IP당 처리율 | `burst` |
+| --- | --- | ---: | ---: |
+| 인증 메일 (`mail`) | `POST /api/v1/auth/email-verifications`<br>`POST /api/v1/auth/password-reset/email-verifications` | 분당 10건 | 10 |
+| 인증 (`auth`) | `POST /api/v1/auth/login`<br>`POST /api/v1/auth/signup`<br>`POST /api/v1/auth/password-reset`<br>`POST /api/v1/auth/email-verifications/confirm` | 분당 30건 | 20 |
+| 식당 사진 (`photo`) | `GET /api/v1/restaurants/{id}/photo`<br>`GET /api/v1/restaurants/{id}/photo/attributions` (숫자 ID) | 분당 300건 | 100 |
+
+메일 한도에는 전시장처럼 한 IP를 공유하는 사용자가 동시에 가입할 수 있도록 여유를 뒀다. 앱에서도 이메일당 1분 재발송 간격과 인증번호 검증 실패 5회 제한을 적용한다.
+
+한도를 넘기면 Nginx가 기본 HTML 본문으로 `429 Too Many Requests`를 반환하고 오류 로그에 `warn`으로 남긴다. 프론트는 본문을 파싱하기 전에 HTTP 상태 코드 `429`를 처리한다. 다른 출처에서 브라우저로 직접 호출하면 Nginx의 `429` 응답에 CORS 헤더가 없어 상태 코드가 네트워크 오류로 가려질 수 있다.
+
+#### 기존 운영 설정에 반영
+
+1. `/etc/nginx/sites-enabled/pickeat`가 가리키는 설정 파일(기본 `/etc/nginx/sites-available/pickeat`)을 백업한다. certbot이 추가한 인증서·HTTPS·HTTP 리다이렉트 설정을 보존하려면 저장소의 [Nginx 템플릿](../deploy/ec2/nginx-pickeat.conf)으로 덮어쓰지 않고 기존 파일에 아래 설정을 추가한다.
+2. `map` 블록과 `limit_req_zone` 세 줄을 파일 상단의 `server` 블록 밖에 순서대로 한 번만 추가한다. 이 사이트 파일은 Nginx의 `http` 블록에서 읽힌다.
+3. 요청을 앱으로 전달하는 HTTPS `server` 블록에 `limit_req_status`, `limit_req_log_level`, 경로별 `location` 블록을 추가한다. `location /` 안의 `proxy_set_header` 네 줄을 해당 `server` 블록으로 옮겨 프록시 경로에서 상속받게 한다. `/actuator/`의 404 응답과 본문 크기 제한은 기존 설정을 사용한다.
+4. `sudo nginx -t`로 설정을 검사하고 성공하면 `sudo systemctl reload nginx`로 반영한다.
+
+#### 남은 위험
+
+- 전시장 동시 가입을 위해 메일 한도를 높였으므로 한 IP에서 장시간 발송하거나 여러 IP에서 발송하면 Gmail 일일 발송 한도에 도달할 수 있다.
+
 ### 백업
 
 로컬 `pg_dump`는 실수로 데이터를 지운 경우를 대비한 것이다. 인스턴스 자체를 잃는 경우를 대비해 AWS Data Lifecycle Manager로 루트 EBS의 일일 스냅샷도 설정한다.
