@@ -2,9 +2,19 @@
 
 코드: `src/main/java/com/pickeat/pickeatbackend/domain/member/`. 이 도메인의 현재 규칙과 결정 기록이다. 진행 현황은 [progress.md](../progress.md), API 명세 원본은 Notion BE > API SPECIFICATION이다.
 
+## 현재 프로필 이미지 업로드 규칙
+
+- `POST /api/v1/me/profile-image/upload-url`는 `{"contentType":"image/jpeg","contentLength":482113}`을 받는다. `contentLength`는 전환 기간에 선택이며, 보내는 경우 압축을 마친 파일 기준 1~5,242,880바이트(5MB)여야 한다. 범위를 벗어나면 400 `GLOBAL_001`을 반환한다.
+- 응답은 기존과 같은 `{uploadUrl,imageUrl,contentType,expiresAt}`이다. 크기가 있으면 후기와 같은 방식으로 `Content-Length`를 PUT URL에 서명한다. 생략하면 기존과 같이 크기 서명 없이 발급한다. [후기 이미지 업로드 규칙](review.md#현재-이미지-업로드-규칙)
+
 ## 결정 기록 (최신순)
 
 구현 당시의 판단과 결과다. 현재 규칙과 다르면 현재 규칙이 우선이다.
+
+### 프로필 이미지 업로드 크기 제한 (2026-12-15)
+
+- 후기와 같은 S3 버킷에 저장하므로 대용량 업로드에 따른 비용을 줄이기 위해 프로필에도 장당 5MB와 기존 공통 입력 오류 `GLOBAL_001`을 적용했다.
+- 프론트·앱 배포 후 `contentLength`를 필수로 전환한다. 전환 전까지 크기를 생략한 URL에는 크기 제한이 없다. [전환 작업](../progress.md#구현-현황)
 
 ### 비밀번호 찾기 구현 결과 (2026-10-12)
 

@@ -16,6 +16,7 @@ public class ProfileImageService {
 
     public ProfileImageUploadResponse createUpload(ProfileImageUploadRequest request, Long memberId) {
         return ProfileImageUploadResponse.of(
-                imageStorage.createProfileUpload(memberId, request.contentType()), request.contentType());
+                imageStorage.createProfileUpload(memberId, request.contentType(), request.sizeInBytes()),
+                request.contentType());
     }
 }

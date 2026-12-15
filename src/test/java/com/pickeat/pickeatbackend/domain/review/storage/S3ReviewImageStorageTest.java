@@ -5,8 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.pickeat.pickeatbackend.domain.review.exception.ReviewErrorCode;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
+import java.net.URI;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 class S3ReviewImageStorageTest {
 
@@ -15,11 +21,11 @@ class S3ReviewImageStorageTest {
     void rejectsEverythingWhenBucketIsNotConfigured() {
         S3ReviewImageStorage storage = new S3ReviewImageStorage("", "ap-northeast-2", "");
 
-        assertThatThrownBy(() -> storage.createUpload(1L, "image/jpeg"))
+        assertThatThrownBy(() -> storage.createUpload(1L, "image/jpeg", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(ReviewErrorCode.IMAGE_STORAGE_NOT_CONFIGURED.getMessage());
         assertThat(storage.isUploadedBy(1L, "https://example.com/reviews/1/a.jpg")).isFalse();
-        assertThatThrownBy(() -> storage.createProfileUpload(1L, "image/jpeg"))
+        assertThatThrownBy(() -> storage.createProfileUpload(1L, "image/jpeg", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(ReviewErrorCode.IMAGE_STORAGE_NOT_CONFIGURED.getMessage());
     }
@@ -29,14 +35,34 @@ class S3ReviewImageStorageTest {
     void rejectsUnsupportedContentType() {
         S3ReviewImageStorage storage = new S3ReviewImageStorage("pickeat-reviews", "ap-northeast-2", "");
 
-        assertThatThrownBy(() -> storage.createUpload(1L, "image/gif"))
+        assertThatThrownBy(() -> storage.createUpload(1L, "image/gif", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(ReviewErrorCode.UNSUPPORTED_IMAGE_TYPE.getMessage());
-        assertThatThrownBy(() -> storage.createUpload(1L, null))
+        assertThatThrownBy(() -> storage.createUpload(1L, null, null))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> storage.createProfileUpload(1L, "image/gif"))
+        assertThatThrownBy(() -> storage.createProfileUpload(1L, "image/gif", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(ReviewErrorCode.UNSUPPORTED_IMAGE_TYPE.getMessage());
+    }
+
+    @Test
+    @DisplayName("후기·프로필 이미지에서 크기를 제공하면 Content-Length를 서명한다")
+    void signsContentLengthWhenProvided() {
+        S3ReviewImageStorage storage = new S3ReviewImageStorage("pickeat-test", "ap-northeast-2", "");
+        try (S3Presigner presigner = S3Presigner.builder()
+                .region(Region.AP_NORTHEAST_2)
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test-key", "test-secret")))
+                .build()) {
+            ReflectionTestUtils.setField(storage, "presigner", presigner);
+
+            String reviewQuery = URI.create(storage.createUpload(1L, "image/jpeg", 482113L).uploadUrl()).getQuery();
+            String profileQuery = URI.create(storage.createProfileUpload(1L, "image/png", 5242880L).uploadUrl()).getQuery();
+            String legacyQuery = URI.create(storage.createUpload(1L, "image/jpeg", null).uploadUrl()).getQuery();
+
+            assertThat(reviewQuery).contains("X-Amz-SignedHeaders=content-length;content-type;host");
+            assertThat(profileQuery).contains("X-Amz-SignedHeaders=content-length;content-type;host");
+            assertThat(legacyQuery).contains("X-Amz-SignedHeaders=content-type;host").doesNotContain("content-length");
+        }
     }
 
     @Test

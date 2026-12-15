@@ -118,9 +118,10 @@ public class ReviewService {
     }
 
     public ReviewImageUploadResponse createImageUploads(ReviewImageUploadRequest request, Long memberId) {
-        List<ReviewImageUploadResponse.Upload> uploads = request.contentTypes().stream()
-                .map(contentType -> ReviewImageUploadResponse.Upload.of(
-                        reviewImageStorage.createUpload(memberId, contentType), contentType))
+        List<ReviewImageUploadResponse.Upload> uploads = request.uploadImages().stream()
+                .map(image -> ReviewImageUploadResponse.Upload.of(
+                        reviewImageStorage.createUpload(memberId, image.contentType(), image.sizeInBytes()),
+                        image.contentType()))
                 .toList();
         return new ReviewImageUploadResponse(uploads);
     }

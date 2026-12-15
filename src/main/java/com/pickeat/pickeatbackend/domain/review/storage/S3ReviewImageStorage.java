@@ -46,16 +46,16 @@ public class S3ReviewImageStorage implements ReviewImageStorage {
     }
 
     @Override
-    public PresignedUpload createUpload(Long memberId, String contentType) {
-        return createUpload(KEY_PREFIX, memberId, contentType);
+    public PresignedUpload createUpload(Long memberId, String contentType, Long contentLength) {
+        return createUpload(KEY_PREFIX, memberId, contentType, contentLength);
     }
 
     @Override
-    public PresignedUpload createProfileUpload(Long memberId, String contentType) {
-        return createUpload(PROFILE_KEY_PREFIX, memberId, contentType);
+    public PresignedUpload createProfileUpload(Long memberId, String contentType, Long contentLength) {
+        return createUpload(PROFILE_KEY_PREFIX, memberId, contentType, contentLength);
     }
 
-    private PresignedUpload createUpload(String keyPrefix, Long memberId, String contentType) {
+    private PresignedUpload createUpload(String keyPrefix, Long memberId, String contentType, Long contentLength) {
         if (bucket.isEmpty()) {
             throw new BusinessException(ReviewErrorCode.IMAGE_STORAGE_NOT_CONFIGURED);
         }
@@ -69,6 +69,7 @@ public class S3ReviewImageStorage implements ReviewImageStorage {
                 .bucket(bucket)
                 .key(key)
                 .contentType(normalizedContentType)
+                .contentLength(contentLength)
                 .build();
         PresignedPutObjectRequest presigned = presigner().presignPutObject(PutObjectPresignRequest.builder()
                 .signatureDuration(UPLOAD_URL_VALIDITY)
