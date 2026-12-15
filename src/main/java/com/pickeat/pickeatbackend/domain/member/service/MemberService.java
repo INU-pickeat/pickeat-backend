@@ -6,6 +6,7 @@ import com.pickeat.pickeatbackend.domain.member.dto.MemberProfileResponse;
 import com.pickeat.pickeatbackend.domain.member.dto.PasswordResetRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.SignUpRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.UpdateProfileRequest;
+import com.pickeat.pickeatbackend.domain.member.entity.EmailVerificationPurpose;
 import com.pickeat.pickeatbackend.domain.member.entity.Member;
 import com.pickeat.pickeatbackend.domain.member.exception.MemberErrorCode;
 import com.pickeat.pickeatbackend.domain.member.repository.MemberRepository;
@@ -26,10 +27,11 @@ public class MemberService {
 
     @Transactional
     public Long signUp(SignUpRequest request) {
+        emailVerificationService.consume(
+                request.email(), request.verificationToken(), EmailVerificationPurpose.SIGNUP);
         if (memberRepository.existsByEmail(request.email())) {
             throw new BusinessException(MemberErrorCode.DUPLICATE_EMAIL);
         }
-        emailVerificationService.consume(request.email());
 
         Member member = Member.builder()
                 .email(request.email())
@@ -55,9 +57,10 @@ public class MemberService {
     // 인증을 마친 이메일의 비밀번호를 바꾸고, 모든 기기의 refresh token을 폐기해 다시 로그인하게 한다.
     @Transactional
     public void resetPassword(PasswordResetRequest request) {
+        emailVerificationService.consume(
+                request.email(), request.verificationToken(), EmailVerificationPurpose.PASSWORD_RESET);
         Member member = memberRepository.findByEmail(request.email())
                 .orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND));
-        emailVerificationService.consume(request.email());
         member.changePassword(passwordEncoder.encode(request.newPassword()));
         authTokenService.revokeAll(member.getId());
     }

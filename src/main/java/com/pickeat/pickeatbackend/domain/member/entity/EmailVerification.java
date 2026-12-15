@@ -2,6 +2,8 @@ package com.pickeat.pickeatbackend.domain.member.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -38,17 +40,27 @@ public class EmailVerification {
     @Column(name = "failed_attempts", nullable = false)
     private int failedAttempts;
 
-    public void replaceCode(String codeHash, Instant sentAt, Instant expiresAt) {
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private EmailVerificationPurpose purpose;
+
+    @Column(name = "token_hash", length = 64)
+    private String tokenHash;
+
+    public void replaceCode(String codeHash, EmailVerificationPurpose purpose, Instant sentAt, Instant expiresAt) {
         this.codeHash = codeHash;
+        this.purpose = purpose;
+        this.tokenHash = null;
         this.sentAt = sentAt;
         this.expiresAt = expiresAt;
         this.verifiedAt = null;
         this.failedAttempts = 0;
     }
 
-    public void markVerified(Instant now, Instant signupExpiresAt) {
+    public void markVerified(String tokenHash, Instant now, Instant tokenExpiresAt) {
+        this.tokenHash = tokenHash;
         this.verifiedAt = now;
-        this.expiresAt = signupExpiresAt;
+        this.expiresAt = tokenExpiresAt;
     }
 
     public void recordFailedAttempt() {
@@ -57,9 +69,5 @@ public class EmailVerification {
 
     public boolean isExpired(Instant now) {
         return !expiresAt.isAfter(now);
-    }
-
-    public boolean isVerified(Instant now) {
-        return verifiedAt != null && !isExpired(now);
     }
 }

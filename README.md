@@ -63,7 +63,7 @@
 | `MAIL_FROM` | 인증 메일 발신 주소. 기본값 `cki08543@gmail.com` |
 | `EMAIL_VERIFICATION_CODE_VALIDITY_MS` | `600000` (인증번호 유효 10분) |
 | `EMAIL_VERIFICATION_RESEND_COOLDOWN_MS` | `60000` (재발송 제한 1분) |
-| `EMAIL_VERIFICATION_SIGNUP_VALIDITY_MS` | `1800000` (인증 후 가입 가능 30분) |
+| `EMAIL_VERIFICATION_SIGNUP_VALIDITY_MS` | `1800000` (가입·비밀번호 재설정용 인증 토큰 유효 30분) |
 | `REVIEW_IMAGE_BUCKET` | 후기 이미지 S3 버킷. 비우면 이미지 업로드 URL 발급만 꺼진다 |
 | `REVIEW_IMAGE_REGION` | `ap-northeast-2` |
 | `REVIEW_IMAGE_BASE_URL` | 이미지 제공 주소(CloudFront 등). 비우면 S3 버킷 주소 |
@@ -83,8 +83,8 @@ Swagger UI는 `local` 프로필에서 인증 없이 켜지고, 운영은 `SWAGGE
 서버가 뜨면 `http://localhost:8080/swagger-ui/index.html` 에서 API를 바로 테스트할 수 있습니다.
 
 1. `POST /api/v1/auth/email-verifications`로 인증번호 발송
-2. `POST /api/v1/auth/email-verifications/confirm`으로 인증번호 확인
-3. `POST /api/v1/auth/signup`으로 회원가입
+2. `POST /api/v1/auth/email-verifications/confirm`으로 인증번호를 확인하고 `verificationToken`과 `expiresAt` 받기
+3. `POST /api/v1/auth/signup`의 요청 본문에 `verificationToken`을 넣어 회원가입
 4. `POST /api/v1/auth/login`으로 로그인 후 `accessToken`·`refreshToken` 발급
 5. 우측 상단 `Authorize` 버튼에 `Bearer <accessToken>` 입력
 6. 인증이 필요한 API 호출
@@ -112,7 +112,8 @@ PostGIS가 설치되어 있어야 하며, CI에서는 별도의 PostGIS 서비�
 | API (EC2 · Nginx · Let's Encrypt) | `https://api.pickeat.kr` |
 | 프론트엔드 (Vercel) | `https://www.pickeat.kr` (`pickeat.kr`은 `www`로 리다이렉트) |
 
-- 이메일 인증이 필수인 Member 회원가입·로그인과 JWT 인증 (`POST /api/v1/auth/email-verifications`, `/email-verifications/confirm`, `/signup`, `/login`) — 6자리 인증번호(BCrypt 저장, 10분 만료, 1분 재발송 제한, 5회 실패 제한), 인증 후 30분 안에 가입. 이메일은 앞뒤 공백 제거·소문자로 정규화
+- 이메일 인증 기반 회원가입·비밀번호 재설정 — 가입은 `POST /api/v1/auth/email-verifications`, 재설정은 `POST /api/v1/auth/password-reset/email-verifications`로 6자리 인증번호를 받는다(BCrypt 저장, 10분 만료, 1분 재발송 제한, 5회 실패 제한). 공통 확인 API `POST /api/v1/auth/email-verifications/confirm`은 200과 `verificationToken`·`expiresAt`을 반환한다. `POST /api/v1/auth/signup`과 `POST /api/v1/auth/password-reset`은 각각 해당 발송 경로에서 받은 30분 유효 일회용 토큰이 필요하다. 유효한 토큰이 없으면 403 `MEMBER_005`로 응답한다. 이메일은 앞뒤 공백 제거·소문자로 정규화한다
+- 로그인과 JWT 인증 (`POST /api/v1/auth/login`) — 로그인에 성공하면 access token과 refresh token을 발급한다
 - Refresh Token 재발급·로그아웃 (`POST /api/v1/auth/refresh`, `/logout`) — 14일, 사용 시 새 토큰으로 교체(rotation), DB에는 해시만 저장
 - 내 프로필 조회·수정 API (`GET`/`PATCH /api/v1/me`) — 닉네임·자기소개·프로필 이미지 URL 부분 수정
 - 프로필 이미지 업로드 URL API (`POST /api/v1/me/profile-image/upload-url`) — 후기 이미지와 같은 S3 버킷의 `profiles/{memberId}/`로 presigned PUT URL 발급. 올린 뒤 `imageUrl`을 `PATCH /api/v1/me`의 `profileImageUrl`로 보낸다

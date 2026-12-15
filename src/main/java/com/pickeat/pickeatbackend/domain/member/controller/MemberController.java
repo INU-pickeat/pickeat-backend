@@ -1,6 +1,7 @@
 package com.pickeat.pickeatbackend.domain.member.controller;
 
 import com.pickeat.pickeatbackend.domain.member.dto.EmailVerificationConfirmRequest;
+import com.pickeat.pickeatbackend.domain.member.dto.EmailVerificationConfirmResponse;
 import com.pickeat.pickeatbackend.domain.member.dto.EmailVerificationRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.LoginRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.LoginResponse;
@@ -47,11 +48,10 @@ public class MemberController {
     }
 
     @PostMapping("/auth/email-verifications/confirm")
-    public ResponseEntity<Void> confirmEmailVerification(
+    public EmailVerificationConfirmResponse confirmEmailVerification(
             @Valid @RequestBody EmailVerificationConfirmRequest request
     ) {
-        emailVerificationService.confirm(request.email(), request.code());
-        return ResponseEntity.noContent().build();
+        return emailVerificationService.confirm(request.email(), request.code());
     }
 
     // 비밀번호 찾기: 인증번호 발송 → 기존 /auth/email-verifications/confirm으로 확인 → 새 비밀번호 저장.

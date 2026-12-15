@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.pickeat.pickeatbackend.domain.member.dto.EmailVerificationConfirmResponse;
 import com.pickeat.pickeatbackend.domain.member.entity.EmailVerification;
+import com.pickeat.pickeatbackend.domain.member.entity.EmailVerificationPurpose;
 import com.pickeat.pickeatbackend.domain.member.repository.EmailVerificationRepository;
 import com.pickeat.pickeatbackend.domain.member.repository.MemberRepository;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
@@ -63,38 +65,24 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    @DisplayName("올바른 인증번호를 확인한 뒤 회원가입에서 인증을 소모한다")
-    void confirmsAndConsumesVerification() {
-        EmailVerification verification = verification(false);
-        when(verificationRepository.findById("test@pickeat.com")).thenReturn(Optional.of(verification));
-        when(passwordEncoder.matches("123456", "encoded-code")).thenReturn(true);
-
-        service.confirm("test@pickeat.com", "123456");
-        service.consume("test@pickeat.com");
-
-        assertThat(verification.getVerifiedAt()).isNotNull();
-        verify(verificationRepository).delete(verification);
-    }
-
-    @Test
-    @DisplayName("인증되지 않은 이메일은 회원가입에 사용할 수 없다")
-    void rejectsUnverifiedEmailOnSignUp() {
-        EmailVerification verification = verification(false);
-        when(verificationRepository.findById("test@pickeat.com")).thenReturn(Optional.of(verification));
-
-        assertThatThrownBy(() -> service.consume("test@pickeat.com"))
-                .isInstanceOf(BusinessException.class);
-    }
-
-    private EmailVerification verification(boolean verified) {
+    @DisplayName("올바른 인증번호를 확인하면 토큰 해시와 만료 시각을 저장한다")
+    void confirmsCodeAndStoresOnlyTokenHash() {
         Instant now = Instant.now();
-        return EmailVerification.builder()
+        EmailVerification verification = EmailVerification.builder()
                 .email("test@pickeat.com")
                 .codeHash("encoded-code")
-                .sentAt(now.minusSeconds(120))
+                .sentAt(now)
                 .expiresAt(now.plusSeconds(600))
-                .verifiedAt(verified ? now : null)
+                .purpose(EmailVerificationPurpose.SIGNUP)
                 .build();
+        when(verificationRepository.findByEmailForUpdate("test@pickeat.com")).thenReturn(Optional.of(verification));
+        when(passwordEncoder.matches("123456", "encoded-code")).thenReturn(true);
+
+        EmailVerificationConfirmResponse response = service.confirm("test@pickeat.com", "123456");
+
+        assertThat(verification.getTokenHash()).isEqualTo(AuthTokenService.hash(response.verificationToken()));
+        assertThat(verification.getExpiresAt()).isEqualTo(response.expiresAt())
+                .isEqualTo(verification.getVerifiedAt().plusSeconds(1800));
     }
 
     @Test
