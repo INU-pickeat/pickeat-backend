@@ -2,9 +2,21 @@
 
 코드: `src/main/java/com/pickeat/pickeatbackend/domain/review/`. 이 도메인의 현재 규칙과 결정 기록이다. 진행 현황은 [progress.md](../progress.md), API 명세 원본은 Notion BE > API SPECIFICATION이다.
 
+## 현재 이미지 업로드 규칙
+
+- `POST /api/v1/reviews/images/upload-urls`는 `{"images":[{"contentType":"image/jpeg","contentLength":482113}]}`를 받는다. 사진은 1~5장이고 각 `contentLength`는 압축을 마친 파일 기준 1~5,242,880바이트(5MB)다.
+- 전환 기간에는 기존 `{"contentTypes":["image/jpeg"]}` 형식도 1~5장까지 받으며 크기를 서명하지 않는다. 두 형식을 함께 보내거나 둘 다 누락하면 400 `GLOBAL_001`이다. 새 형식에서 크기가 빠지거나 범위를 벗어나도 같은 오류를 반환한다.
+- 응답은 기존과 같은 `{uploads:[{uploadUrl,imageUrl,contentType,expiresAt}]}`이며 10분간 유효하다. 크기가 있는 URL에는 `Content-Length`를 서명하므로 PUT 요청에는 URL을 발급받은 파일 그대로를 본문으로 보낸다. S3는 서명된 헤더 값이 달라지면 요청을 거부한다. [AWS S3 서명 검증](https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sigv4-query-string-auth.html)
+
 ## 결정 기록 (최신순)
 
 구현 당시의 판단과 결과다. 현재 규칙과 다르면 현재 규칙이 우선이다.
+
+### 후기 이미지 업로드 크기 제한 (2026-12-15)
+
+- 대용량 파일의 반복 업로드로 S3 저장·전송 비용이 늘어나는 것을 줄이기 위해 장당 5MB를 적용했다. 웹에서 압축한 JPEG의 일반적인 크기(0.2~0.6MB)를 고려했다.
+- 크기 오류는 기존 공통 입력 오류 `GLOBAL_001`을 사용한다. 이미지 형식 오류 `REVIEW_005`와 저장소 미설정 오류 `REVIEW_006`은 각각 기존 조건에 사용한다.
+- 프론트·앱 배포 후 `contentLength`를 필수로 전환하고 `contentTypes` 형식을 제거한다. 전환 전까지 기존 형식으로 발급한 URL에는 크기 제한이 없다. [전환 작업](../progress.md#구현-현황)
 
 ### 기존 후기의 피드 썸네일 (2026-12-06)
 
@@ -49,7 +61,7 @@ Hibernate SQL 로그에서 피드 10·20·50개 모두 5문장에서 4문장으�
 - **후기.** `POST /api/v1/reviews`, `GET`/`PATCH`/`DELETE /api/v1/reviews/{reviewId}`. 후기는 Pick 하나당 하나이며(`REVIEW_002`), 작성하면 그 Pick이 `REVIEWED`가 된다. 취소한 Pick에는 쓸 수 없다(`PICK_004`). 삭제하면 Pick이 `SELECTED`로 돌아가 지도·캘린더에서 빠지고 다시 후기를 쓸 수 있다.
 - **입력값.** 내용 1~1000자, 음식 카테고리, 동행 유형, 공개 범위(`PUBLIC`/`PRIVATE`), 이미지 URL 1~5개 필수(`imageUrls` 배열, 순서가 표시 순서. 2026-10-10 1장에서 5장으로 늘렸고, 2026-10-21 최소 1장을 필수로 했다). 누락·`null`·빈 배열은 400 `REVIEW_008`("사진을 1장 이상 첨부해 주세요."), 6장 이상이나 빈 문자열 URL은 공통 입력 오류(`GLOBAL_001`)다. 필수화 이전 후기에는 사진이 없을 수 있다. 평점은 받거나 저장하지 않는다. 음식 카테고리와 동행 유형은 추천 세션 값이 아니라 후기 작성 화면에서 사용자가 직접 고른 값이다. 그래서 선택지 조회 API는 따로 만들지 않았다.
 - **나의 기록.** `GET /api/v1/me/reviews?period=week|month`. Pick 시각(`selected_at`) 기준 최근 7일·30일 후기를 최신 Pick 순으로 반환하며 공개·비공개 후기를 모두 포함한다.
-- **이미지.** `POST /api/v1/reviews/images/upload-urls`에 Content-Type 목록을 보내면 10분짜리 S3 presigned PUT URL과 저장될 `imageUrl`을 돌려준다. JPEG·PNG·WebP만 허용한다(`REVIEW_005`). 후기에는 본인 경로(`reviews/{memberId}/`) 아래의 URL만 붙일 수 있다(`REVIEW_004`). 버킷이 설정되지 않았으면 발급을 `REVIEW_006`(503)으로 거부한다. presigned PUT은 파일 크기를 제한하지 못하고, 후기에서 뺀 이미지의 S3 객체는 지우지 않는다.
+- **이미지.** `POST /api/v1/reviews/images/upload-urls`에 Content-Type 목록을 보내면 10분짜리 S3 presigned PUT URL과 저장될 `imageUrl`을 돌려준다. JPEG·PNG·WebP만 허용한다(`REVIEW_005`). 후기에는 본인 경로(`reviews/{memberId}/`) 아래의 URL만 붙일 수 있다(`REVIEW_004`). 버킷이 설정되지 않았으면 발급을 `REVIEW_006`(503)으로 거부한다. 후기에서 뺀 이미지의 S3 객체는 지우지 않는다. 이후 크기 요청 형식을 추가했다. [현재 이미지 업로드 규칙](#현재-이미지-업로드-규칙)
 - **공개 피드.** `GET /api/v1/feed?cursor&size`. `PUBLIC` 후기만 최신순으로 내려준다. 커서는 이전 응답의 `nextCursor`(마지막 `reviewId`)이고 `null`이면 마지막 페이지다. 크기는 1~50, 기본 20이다. 인증이 필요하며 항목마다 `likeCount`와 `likedByMe`를 준다. 카드의 `thumbnailUrl`은 저장된 별도 썸네일을 우선하고, 없으면 후기 첫 사진을 사용한다. 사진도 없으면 `null`이다. `imageUrls`에는 후기 사진 URL을 표시 순서대로 담는다.
 - **후기 사진 수정 제한.** 사진은 후기 작성 시에만 1~5장 등록할 수 있다. 후기 수정은 내용·음식 카테고리·동행 유형·공개 범위만 허용하며, `imageUrls`가 포함된 수정 요청은 400 `REVIEW_007`("이미지는 수정할 수 없습니다.")로 거부한다.
 - **좋아요.** `POST`/`DELETE /api/v1/reviews/{reviewId}/likes`. 공개 후기에만 누를 수 있다. 본인의 비공개 후기는 `REVIEW_003`(409), 남의 비공개 후기는 존재를 알리지 않도록 `REVIEW_001`(404)이다. 여러 번 눌러도 한 번으로 세며, 동시 요청은 DB 유니크 제약과 `ON CONFLICT DO NOTHING`으로 처리한다.

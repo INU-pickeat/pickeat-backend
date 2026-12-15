@@ -35,12 +35,15 @@ import com.pickeat.pickeatbackend.domain.review.service.ReviewSummaryService;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
 import com.pickeat.pickeatbackend.global.security.jwt.JwtTokenProvider;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -359,9 +362,13 @@ class ReviewApiContractTest {
                 .isEqualTo(com.pickeat.pickeatbackend.domain.review.entity.SpendPerPerson.UNDER_10000);
     }
 
-    @Test
-    @DisplayName("이미지 업로드 URL 발급 API는 업로드 주소와 저장될 이미지 주소를 반환한다")
-    void createsImageUploadUrls() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"contentTypes\":[\"image/jpeg\"]}",
+            "{\"images\":[{\"contentType\":\"image/jpeg\",\"contentLength\":5242880}]}"
+    })
+    @DisplayName("후기 이미지의 새 형식과 기존 형식에 같은 응답을 반환한다")
+    void createsImageUploadUrls(String requestBody) throws Exception {
         ReviewImageUploadResponse response = new ReviewImageUploadResponse(List.of(
                 new ReviewImageUploadResponse.Upload(
                         "https://s3.example.com/upload", IMAGE_URL, "image/jpeg", Instant.parse("2026-10-04T03:10:00Z"))));
@@ -371,12 +378,54 @@ class ReviewApiContractTest {
         mockMvc.perform(post("/api/v1/reviews/images/upload-urls")
                         .header("Authorization", authorizationHeader)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"contentTypes\": [\"image/jpeg\"]}"))
+                        .content(requestBody))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.uploads[0].uploadUrl").value("https://s3.example.com/upload"))
                 .andExpect(jsonPath("$.uploads[0].imageUrl").value(IMAGE_URL))
                 .andExpect(jsonPath("$.uploads[0].contentType").value("image/jpeg"))
                 .andExpect(jsonPath("$.uploads[0].expiresAt").value("2026-10-04T03:10:00Z"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}",
+            "{\"images\":[{\"contentType\":\"image/jpeg\",\"contentLength\":1}],\"contentTypes\":[\"image/jpeg\"]}",
+            "{\"images\":null,\"contentTypes\":[\"image/jpeg\"]}",
+            "{\"images\":[]}",
+            "{\"contentTypes\":[]}",
+            "{\"images\":[null]}",
+            "{\"images\":[{\"contentType\":\"image/jpeg\"}]}",
+            "{\"images\":[{\"contentType\":\"image/jpeg\",\"contentLength\":5242881}]}",
+            "{\"images\":[{\"contentType\":\"image/jpeg\",\"contentLength\":5242880.1}]}",
+            "{\"images\":[{\"contentType\":\"image/jpeg\",\"contentLength\":0}]}",
+            "{\"images\":[{\"contentType\":\"image/jpeg\",\"contentLength\":-1}]}"
+    })
+    @DisplayName("후기 이미지 업로드 요청의 형식과 크기를 검증한다")
+    void rejectsInvalidUploadRequest(String requestBody) throws Exception {
+        mockMvc.perform(post("/api/v1/reviews/images/upload-urls")
+                        .header("Authorization", authorizationHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL_001"));
+
+        verify(reviewService, never()).createImageUploads(any(), any());
+    }
+
+    @Test
+    @DisplayName("새 후기 이미지 업로드 형식도 다섯 장까지만 받는다")
+    void rejectsMoreThanFiveUploadImages() throws Exception {
+        String image = "{\"contentType\":\"image/jpeg\",\"contentLength\":1}";
+        String requestBody = "{\"images\":[" + String.join(",", Collections.nCopies(6, image)) + "]}";
+
+        mockMvc.perform(post("/api/v1/reviews/images/upload-urls")
+                        .header("Authorization", authorizationHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL_001"));
+
+        verify(reviewService, never()).createImageUploads(any(), any());
     }
 
     @Test

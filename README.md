@@ -115,7 +115,7 @@ PostGIS가 설치되어 있어야 하며, CI에서는 별도의 PostGIS 서비�
 - 이메일 인증이 필수인 Member 회원가입·로그인과 JWT 인증 (`POST /api/v1/auth/email-verifications`, `/email-verifications/confirm`, `/signup`, `/login`) — 6자리 인증번호(BCrypt 저장, 10분 만료, 1분 재발송 제한, 5회 실패 제한), 인증 후 30분 안에 가입. 이메일은 앞뒤 공백 제거·소문자로 정규화
 - Refresh Token 재발급·로그아웃 (`POST /api/v1/auth/refresh`, `/logout`) — 14일, 사용 시 새 토큰으로 교체(rotation), DB에는 해시만 저장
 - 내 프로필 조회·수정 API (`GET`/`PATCH /api/v1/me`) — 닉네임·자기소개·프로필 이미지 URL 부분 수정
-- 프로필 이미지 업로드 URL API (`POST /api/v1/me/profile-image/upload-url`) — 후기 이미지와 같은 S3 버킷의 `profiles/{memberId}/`로 presigned PUT URL 발급. 올린 뒤 `imageUrl`을 `PATCH /api/v1/me`의 `profileImageUrl`로 보낸다
+- 프로필 이미지 업로드 URL API (`POST /api/v1/me/profile-image/upload-url`) — `contentType`과 선택 필드 `contentLength`(1~5,242,880바이트)를 받아 `profiles/{memberId}/`로 S3 presigned PUT URL을 발급한다. 크기를 보내면 PUT 서명에 포함한다. 올린 뒤 `imageUrl`을 `PATCH /api/v1/me`의 `profileImageUrl`로 보낸다
 - 식당 상세 조회 (`GET /api/v1/restaurants/{id}`) — 인증 불필요, 공유 링크 대응
 - 외부 지도 링크 조회 (`GET /api/v1/restaurants/{id}/navigation-links`) — 네이버·카카오
 - Google Places 연동: `GooglePlacesClient`(Nearby Search, 카테고리별 `includedPrimaryTypes` 선처리), Google Place ID 기준 upsert·갱신 정책, primaryType → 7개 음식 카테고리 매핑
@@ -131,7 +131,7 @@ PostGIS가 설치되어 있어야 하며, CI에서는 별도의 PostGIS 서비�
 - 내 Pick 캘린더 API (`GET /api/v1/me/picks/calendar?year=2026&month=9`) — Pick 시각(`selectedAt`, 한국 시간) 기준으로 SELECTED·REVIEWED Pick 카드를 반환해 후기 작성 진입점을 제공한다. 날짜별 기록과 대표 이미지는 REVIEWED만 집계하며, 대표 이미지는 그날 사진이 있는 첫 후기의 첫 번째 사진이고 없으면 `null`
 - 후기 작성·조회·수정·삭제 API (`POST /api/v1/reviews`, `GET`/`PATCH`/`DELETE /api/v1/reviews/{reviewId}`) — Pick 하나당 후기 하나. 작성 시 사진 1~5장(배열 순서가 표시 순서, 누락 시 `REVIEW_008`)과 "이런 점이 좋았어요" 키워드(`keywords`, 17개 중 최대 5개. 프론트 키워드 화면 배포 전까지 임시로 선택이며, 이후 1개 이상 필수·누락 시 `REVIEW_009`로 바꾼다)를 받고, 본문(`content`, 최대 1000자)과 1인당 지출(`spendPerPerson`: `UNDER_10000`·`FROM_10000_TO_20000`·`FROM_20000_TO_30000`·`OVER_30000`)은 선택이다. 수정 시에는 내용·음식 카테고리·동행 유형·공개 범위(`PUBLIC`/`PRIVATE`)·키워드(보내면 교체)·1인당 지출만 변경하며 사진은 유지한다. 본문은 빈 문자열을 보내면 지워진다. 응답의 `keywords`·`spendPerPerson`은 `{code, label}` 형식이다(피드·내 후기 목록도 같음). 작성하면 Pick이 REVIEWED가 되고, 삭제하면 SELECTED로 돌아간다
 - 내 후기 목록 API (`GET /api/v1/me/reviews?period=week|month`) — Pick 시각(`selectedAt`) 기준 최근 7일·30일 후기를 최신 Pick 순으로 반환한다
-- 후기 이미지 업로드 URL API (`POST /api/v1/reviews/images/upload-urls`) — S3 presigned PUT URL 발급. 버킷이 설정되지 않은 환경에서는 `REVIEW_006`(503)
+- 후기 이미지 업로드 URL API (`POST /api/v1/reviews/images/upload-urls`) — `images`에 `contentType`과 `contentLength`(장당 1~5,242,880바이트)를 1~5장 분량으로 보내면 크기를 서명한 S3 presigned PUT URL을 발급한다. 전환 기간에는 기존 `contentTypes` 배열만 보내도 크기 서명 없이 발급한다. 버킷이 설정되지 않은 환경에서는 `REVIEW_006`(503)
 - 공개 피드 API (`GET /api/v1/feed?cursor&size`) — 공개 후기만 최신순 커서 조회, 항목마다 좋아요 수와 내 좋아요 여부 포함
 - 후기 좋아요·취소 API (`POST`/`DELETE /api/v1/reviews/{reviewId}/likes`) — 공개 후기에만 가능
 - 좋아요 알림 API (`GET /api/v1/me/notifications`) — 내 후기에 다른 사람이 누른 좋아요를 최신순 50건까지 반환. 항목마다 `actorNickname`과 `"{닉네임}님이 회원님의 기록을 좋아해요"` 형태의 `message`를 담는다. 좋아요를 취소하면 알림도 사라진다

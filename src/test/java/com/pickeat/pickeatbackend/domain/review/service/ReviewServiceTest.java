@@ -35,6 +35,7 @@ import com.pickeat.pickeatbackend.domain.review.repository.ReviewRepository;
 import com.pickeat.pickeatbackend.domain.review.storage.ReviewImageStorage;
 import com.pickeat.pickeatbackend.domain.review.storage.ReviewImageStorage.PresignedUpload;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +43,9 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -241,15 +245,21 @@ class ReviewServiceTest {
         assertThat(pick.getVisitedAt()).isNull();
     }
 
-    @Test
-    @DisplayName("업로드 URL을 발급하면 올릴 주소와 저장될 이미지 주소를 돌려준다")
-    void createsUploadUrl() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = {1, 482113, 5242880})
+    @DisplayName("새 형식은 이미지 크기를 저장소로 전달하고 기존 형식은 크기를 생략한다")
+    void createsUploadUrl(Long contentLength) {
         Instant expiresAt = Instant.parse("2026-10-04T03:10:00Z");
-        when(reviewImageStorage.createUpload(MEMBER_ID, "image/jpeg"))
+        when(reviewImageStorage.createUpload(MEMBER_ID, "image/jpeg", contentLength))
                 .thenReturn(new PresignedUpload("https://s3/upload-a", OWN_IMAGE, expiresAt));
 
-        ReviewImageUploadResponse response = reviewService.createImageUploads(
-                new ReviewImageUploadRequest(List.of("image/jpeg")), MEMBER_ID);
+        ReviewImageUploadRequest request = contentLength == null
+                ? new ReviewImageUploadRequest(null, List.of("image/jpeg"))
+                : new ReviewImageUploadRequest(
+                        List.of(new ReviewImageUploadRequest.Image("image/jpeg", BigDecimal.valueOf(contentLength))),
+                        null);
+        ReviewImageUploadResponse response = reviewService.createImageUploads(request, MEMBER_ID);
 
         assertThat(response.uploads()).hasSize(1);
         assertThat(response.uploads().get(0).uploadUrl()).isEqualTo("https://s3/upload-a");
