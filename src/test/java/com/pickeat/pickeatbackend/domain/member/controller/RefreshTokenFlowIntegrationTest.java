@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.pickeat.pickeatbackend.domain.member.entity.Member;
+import com.pickeat.pickeatbackend.domain.member.repository.MemberRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,19 +32,16 @@ class RefreshTokenFlowIntegrationTest {
     @Autowired MockMvc mockMvc;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManager entityManager;
+    @Autowired MemberRepository memberRepository;
+    @Autowired PasswordEncoder passwordEncoder;
 
     @BeforeEach
-    void signUp() throws Exception {
-        jdbcTemplate.update("""
-                INSERT INTO email_verifications
-                    (email, code_hash, expires_at, verified_at, sent_at, failed_attempts)
-                VALUES (?, 'test-only', CURRENT_TIMESTAMP + INTERVAL '30 minutes',
-                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
-                """, EMAIL);
-        mockMvc.perform(post("/api/v1/auth/signup")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + EMAIL + "\",\"password\":\"password123\",\"nickname\":\"리프레시\"}"))
-                .andExpect(status().isCreated());
+    void createMember() {
+        memberRepository.save(Member.builder()
+                .email(EMAIL)
+                .password(passwordEncoder.encode("password123"))
+                .nickname("리프레시")
+                .build());
     }
 
     @Test

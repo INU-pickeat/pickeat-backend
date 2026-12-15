@@ -15,6 +15,8 @@
 
 ## 구현 현황
 
+- [ ] 가입·비밀번호 재설정용 일회용 이메일 인증 토큰 적용.
+
 - [x] Nginx에 IP별 인증·식당 사진 요청 제한 추가 (PR #101)
   - `docker run … nginx:stable nginx -t`, 격리된 PostGIS의 `./gradlew test --console=plain` 763건, `git diff --check`를 통과했다. 로컬 Nginx에서 그룹별 `429`와 `warn` 로그, IP별 한도 분리, 프록시 응답을 확인했다.
   - 운영 접속·반영은 작업 범위에서 제외해 운영 HTTPS 응답은 확인하지 않았다. 브라우저에서 다른 출처로 직접 호출할 때는 CORS 때문에 `429`가 네트워크 오류로 가려질 수 있다.

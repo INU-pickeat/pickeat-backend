@@ -167,9 +167,11 @@ class MemberApiContractTest {
 
         mockMvc.perform(post("/api/v1/auth/password-reset")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"test@pickeat.com\",\"newPassword\":\"newpassword1\"}"))
+                        .content("""
+                                {"email":"test@pickeat.com","newPassword":"newpassword1","verificationToken":"test-token"}
+                                """))
                 .andExpect(status().isNoContent());
-        verify(memberService).resetPassword(new PasswordResetRequest("test@pickeat.com", "newpassword1"));
+        verify(memberService).resetPassword(new PasswordResetRequest("test@pickeat.com", "newpassword1", "test-token"));
     }
 
     @Test
