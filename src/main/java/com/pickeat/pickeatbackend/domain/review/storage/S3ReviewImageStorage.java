@@ -4,13 +4,19 @@ import com.pickeat.pickeatbackend.domain.review.exception.ReviewErrorCode;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
@@ -34,6 +40,7 @@ public class S3ReviewImageStorage implements ReviewImageStorage {
     private final String region;
     private final String publicBaseUrl;
     private S3Presigner presigner;
+    private S3Client client;
 
     public S3ReviewImageStorage(
             @Value("${storage.s3.bucket:}") String bucket,
@@ -87,6 +94,42 @@ public class S3ReviewImageStorage implements ReviewImageStorage {
         return imageUrl.startsWith(ownPrefix) && imageUrl.length() > ownPrefix.length();
     }
 
+    @Override
+    public void deleteAll(Long memberId) {
+        if (bucket.isEmpty()) {
+            return;
+        }
+        for (String prefix : List.of(KEY_PREFIX + memberId + "/", PROFILE_KEY_PREFIX + memberId + "/")) {
+            String token = null;
+            do {
+                ListObjectsV2Response page = client().listObjectsV2(ListObjectsV2Request.builder()
+                        .bucket(bucket).prefix(prefix).continuationToken(token).build());
+                if (!page.contents().isEmpty()) {
+                    deleteObjects(page.contents());
+                }
+                token = page.nextContinuationToken();
+            } while (token != null);
+        }
+    }
+
+    private void deleteObjects(List<S3Object> objects) {
+        List<ObjectIdentifier> keys = objects.stream()
+                .map(object -> ObjectIdentifier.builder().key(object.key()).build())
+                .toList();
+        // 일부만 실패해도 HTTP 200으로 온다.
+        if (!client().deleteObjects(request -> request.bucket(bucket).delete(delete -> delete.objects(keys).quiet(true)))
+                .errors().isEmpty()) {
+            throw new IllegalStateException("S3 이미지 일부를 지우지 못했습니다.");
+        }
+    }
+
+    private synchronized S3Client client() {
+        if (client == null) {
+            client = S3Client.builder().region(Region.of(region)).build();
+        }
+        return client;
+    }
+
     // 자격 증명은 EC2 인스턴스 역할 등 기본 체인에서 실제 서명 시점에 읽는다. 기동 시에는 AWS에 접근하지 않는다.
     private synchronized S3Presigner presigner() {
         if (presigner == null) {
@@ -99,6 +142,9 @@ public class S3ReviewImageStorage implements ReviewImageStorage {
     synchronized void close() {
         if (presigner != null) {
             presigner.close();
+        }
+        if (client != null) {
+            client.close();
         }
     }
 

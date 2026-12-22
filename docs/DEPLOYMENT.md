@@ -128,6 +128,7 @@ docker exec -i pickeat-postgres pg_restore -U pick_eat -d pick_eat --clean < /va
 ```
 
 3. EC2 인스턴스 역할에 `s3:PutObject`를 `arn:aws:s3:::<버킷>/reviews/*`와 `arn:aws:s3:::<버킷>/profiles/*`에만 허용한다. 액세스 키는 쓰지 않는다. (2026-10-08 프로필 이미지 추가 — 기존 정책이 `reviews/*`만 허용하면 `profiles/*`를 Resource에 추가해야 프로필 업로드 PUT이 403이 나지 않는다.)
+   탈퇴 회원의 사진을 지우려면 같은 두 경로에 `s3:DeleteObject`를, 버킷 `arn:aws:s3:::<버킷>`에 `s3:ListBucket`(조건 `s3:prefix`가 `reviews/*`·`profiles/*`)을 추가한다(2026-12-22). 없으면 탈퇴는 되지만 사진이 남고 오류 로그가 쌓인다.
 4. `/etc/pickeat/pickeat.env`에 값을 넣고 서비스를 재시작한다.
 
 ```bash

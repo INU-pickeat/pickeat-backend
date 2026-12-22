@@ -17,7 +17,9 @@ public enum MemberErrorCode implements BaseErrorCode {
     INVALID_EMAIL_VERIFICATION_CODE("MEMBER_006", "이메일 인증번호가 올바르지 않습니다.", HttpStatus.BAD_REQUEST),
     EXPIRED_EMAIL_VERIFICATION_CODE("MEMBER_007", "이메일 인증번호가 만료되었습니다.", HttpStatus.GONE),
     EMAIL_VERIFICATION_TOO_FREQUENT("MEMBER_008", "인증번호는 1분 후 다시 요청할 수 있습니다.", HttpStatus.TOO_MANY_REQUESTS),
-    EMAIL_DELIVERY_FAILED("MEMBER_009", "인증 메일을 보내지 못했습니다.", HttpStatus.SERVICE_UNAVAILABLE);
+    EMAIL_DELIVERY_FAILED("MEMBER_009", "인증 메일을 보내지 못했습니다.", HttpStatus.SERVICE_UNAVAILABLE),
+    // 401은 앱이 로그인 만료로 처리하므로 403을 쓴다.
+    PASSWORD_MISMATCH("MEMBER_010", "비밀번호가 일치하지 않습니다.", HttpStatus.FORBIDDEN);
 
     private final String code;
     private final String message;

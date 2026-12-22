@@ -100,6 +100,15 @@ COMMIT;
 - 인증키는 `DATA_GO_KR_SERVICE_KEY`다. 비어 있으면 작업을 건너뛰고 경고 로그만 남긴다. `LICENCE_CLOSURE_CHECK_ENABLED=false`로 끄고 `LICENCE_CLOSURE_CHECK_CRON`으로 시각을 바꾼다. 로컬 프로필과 Gradle 테스트에서는 꺼져 있다.
 - 실행 결과는 `인허가 폐업 점검 완료` 로그에 대상·의심·못맞춤·실패 수로 남는다. 5번 연속 실패하면 그날은 멈춘다.
 
+## 탈퇴 회원 사진 삭제 실패
+
+로그에 `탈퇴 회원 사진 삭제 실패 memberId=<번호>`가 남으면 DB는 지워졌고 S3 사진만 남은 상태다. 권한 오류면 [DEPLOYMENT.md](DEPLOYMENT.md)의 S3 권한을 먼저 확인한다. 그다음 AWS 콘솔이나 CLI로 그 회원의 폴더 두 개를 지운다. 번호 뒤의 `/`를 빠뜨리면 다른 회원 사진까지 지워진다.
+
+```bash
+aws s3 rm --recursive "s3://<버킷>/reviews/<번호>/"
+aws s3 rm --recursive "s3://<버킷>/profiles/<번호>/"
+```
+
 ## Google 영업 상태 재확인
 
 운영 기본값은 매일 04:00(KST), 최대 130건이다. Google 출처의 Place ID가 있는 식당 중 추천에 남아 있거나 Google이 자동 제외한 식당을 확인한다.

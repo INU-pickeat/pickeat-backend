@@ -13,6 +13,9 @@ public interface ReviewImageStorage {
     // 이 저장소에 해당 사용자가 올린 이미지의 URL인지 확인한다. 남의 이미지나 외부 URL을 후기에 붙이는 것을 막는다.
     boolean isUploadedBy(Long memberId, String imageUrl);
 
+    // 이 회원이 올린 후기·프로필 이미지를 모두 지운다. 후기에 붙이지 않고 올리기만 한 파일도 포함한다.
+    void deleteAll(Long memberId);
+
     record PresignedUpload(String uploadUrl, String imageUrl, Instant expiresAt) {
     }
 }

@@ -116,6 +116,7 @@ PostGIS가 설치되어 있어야 하며, CI에서는 별도의 PostGIS 서비�
 - 로그인과 JWT 인증 (`POST /api/v1/auth/login`) — 로그인에 성공하면 access token과 refresh token을 발급한다
 - Refresh Token 재발급·로그아웃 (`POST /api/v1/auth/refresh`, `/logout`) — 14일, 사용 시 새 토큰으로 교체(rotation), DB에는 해시만 저장
 - 내 프로필 조회·수정 API (`GET`/`PATCH /api/v1/me`) — 닉네임·자기소개·프로필 이미지 URL 부분 수정
+- 회원 탈퇴 API (`DELETE /api/v1/me`, 본문 `{"password"}`) — 회원과 후기(공개 포함)·사진·Pick·추천 위치 기록을 모두 지운다. 되돌릴 수 없다. 비밀번호가 틀리면 `MEMBER_010`(403)
 - 프로필 이미지 업로드 URL API (`POST /api/v1/me/profile-image/upload-url`) — `contentType`과 선택 필드 `contentLength`(1~5,242,880바이트)를 받아 `profiles/{memberId}/`로 S3 presigned PUT URL을 발급한다. 크기를 보내면 PUT 서명에 포함한다. 올린 뒤 `imageUrl`을 `PATCH /api/v1/me`의 `profileImageUrl`로 보낸다
 - 식당 상세 조회 (`GET /api/v1/restaurants/{id}`) — 인증 불필요, 공유 링크 대응
 - 외부 지도 링크 조회 (`GET /api/v1/restaurants/{id}/navigation-links`) — 네이버·카카오
