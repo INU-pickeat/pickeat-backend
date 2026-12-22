@@ -9,7 +9,7 @@ import java.util.Locale;
 public record PasswordResetRequest(
         @NotBlank @Email String email,
         @NotBlank @Size(min = 8, max = 64) String newPassword,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String verificationToken
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "인증번호 확인 응답의 토큰. 웹 전환 전까지 선택") String verificationToken
 ) {
 
     public PasswordResetRequest {

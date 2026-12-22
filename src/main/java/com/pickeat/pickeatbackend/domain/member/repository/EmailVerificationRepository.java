@@ -50,4 +50,19 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
             @Param("purpose") EmailVerificationPurpose purpose,
             @Param("now") Instant now
     );
+
+    // ponytail: 웹이 verificationToken을 보내기 전까지의 임시 경로(2026-12-22 장애 복구). 웹 배포 후 삭제한다.
+    @Modifying
+    @Query("""
+            delete from EmailVerification verification
+            where verification.email = :email
+              and verification.verifiedAt is not null
+              and verification.purpose = :purpose
+              and verification.expiresAt > :now
+            """)
+    int deleteVerified(
+            @Param("email") String email,
+            @Param("purpose") EmailVerificationPurpose purpose,
+            @Param("now") Instant now
+    );
 }

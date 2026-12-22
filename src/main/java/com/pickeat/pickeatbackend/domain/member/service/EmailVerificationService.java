@@ -123,8 +123,12 @@ public class EmailVerificationService {
 
     @Transactional
     public void consume(String email, String token, EmailVerificationPurpose purpose) {
-        if (token == null || token.isBlank() || verificationRepository.deleteValidToken(
-                email, AuthTokenService.hash(token), purpose, Instant.now()) != 1) {
+        // ponytail: 토큰 없는 요청은 웹이 토큰을 보내기 전까지 예전처럼 "30분 안에 같은 용도로 인증됨"만 확인한다.
+        // 계정 탈취 취약점이 이 경로로 다시 열려 있으므로 웹 배포 직후 토큰 필수로 되돌린다.
+        int consumed = token == null || token.isBlank()
+                ? verificationRepository.deleteVerified(email, purpose, Instant.now())
+                : verificationRepository.deleteValidToken(email, AuthTokenService.hash(token), purpose, Instant.now());
+        if (consumed != 1) {
             throw new BusinessException(MemberErrorCode.EMAIL_VERIFICATION_REQUIRED);
         }
     }

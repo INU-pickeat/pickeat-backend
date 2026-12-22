@@ -67,11 +67,25 @@ class EmailVerificationFlowIntegrationTest {
         String code = sendCode("/email-verifications");
         String token = confirmedToken(code);
 
-        assertInvalidToken(signUp(null));
         assertInvalidToken(signUp("wrong-token"));
         confirm(code).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MEMBER_006"));
         signUp(token).andExpect(status().isCreated()).andExpect(jsonPath("$.id").isNumber());
         assertInvalidToken(signUp(token));
+    }
+
+    @Test
+    @DisplayName("웹 전환 전까지 토큰 없는 요청은 같은 용도로 인증을 마친 경우에만 한 번 허용한다")
+    void allowsTokenlessRequestOnlyAfterSamePurposeVerification() throws Exception {
+        assertInvalidToken(signUp(null));
+
+        createMember();
+        String resetCode = sendCode("/password-reset/email-verifications");
+        assertInvalidToken(resetPassword(null));
+        confirmedToken(resetCode);
+        assertInvalidToken(signUp(null));
+        resetPassword(null).andExpect(status().isNoContent());
+        assertInvalidToken(resetPassword(null));
+        login(NEW_PASSWORD).andExpect(status().isOk());
     }
 
     @Test
@@ -82,7 +96,6 @@ class EmailVerificationFlowIntegrationTest {
         String secondRefreshToken = read(login(PASSWORD).andExpect(status().isOk()), "$.refreshToken");
         String token = confirmedToken(sendCode("/password-reset/email-verifications"));
 
-        assertInvalidToken(resetPassword(null));
         assertInvalidToken(resetPassword("wrong-token"));
         assertInvalidToken(signUp(token));
         resetPassword(token).andExpect(status().isNoContent());
