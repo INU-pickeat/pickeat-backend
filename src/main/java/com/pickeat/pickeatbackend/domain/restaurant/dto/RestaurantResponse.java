@@ -32,12 +32,14 @@ public record RestaurantResponse(
         Boolean suitableForDogs,
         Boolean parkingAvailable,
         String oneLineReview,
+        // 한줄평이 사용자 후기일 때 그 후기 번호. 신고할 때 쓴다. 운영자 한줄평이거나 없으면 null이다.
+        Long oneLineReviewId,
         List<String> imageUrls,
         String dataAttribution
 ) {
 
     // oneLineReview: 공개 사용자 후기 한줄평 → 탐색 스팟 운영자 한줄평 → ReviewOneLiner.NO_REVIEW 순으로 호출한 쪽이 정해 넘긴다.
-    public static RestaurantResponse from(Restaurant restaurant, String oneLineReview) {
+    public static RestaurantResponse from(Restaurant restaurant, String oneLineReview, Long oneLineReviewId) {
         return new RestaurantResponse(
                 restaurant.getId(),
                 restaurant.getName(),
@@ -62,6 +64,7 @@ public record RestaurantResponse(
                 restaurant.getSuitableForDogs(),
                 restaurant.getParkingAvailable(),
                 oneLineReview,
+                oneLineReviewId,
                 imageUrls(restaurant),
                 dataAttribution(restaurant)
         );

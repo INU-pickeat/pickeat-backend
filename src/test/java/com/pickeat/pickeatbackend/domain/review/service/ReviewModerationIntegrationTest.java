@@ -96,7 +96,8 @@ class ReviewModerationIntegrationTest {
                 .andExpect(jsonPath("$[0].nickname").value("author"));
         jdbcTemplate.update("DELETE FROM reviews WHERE id = ?", myReview);
         call(viewer, HttpMethod.GET, "/api/v1/restaurants/" + restaurant, null)
-                .andExpect(jsonPath("$.oneLineReview").value("먼저 쓴 후기"));
+                .andExpect(jsonPath("$.oneLineReview").value("먼저 쓴 후기"))
+                .andExpect(jsonPath("$.oneLineReviewId").value(otherReview));
 
         call(viewer, HttpMethod.DELETE, block, null).andExpect(status().isNoContent());
         expectFeed(viewer, authorReview, otherReview);

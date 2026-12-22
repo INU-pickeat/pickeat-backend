@@ -13,11 +13,11 @@ import com.pickeat.pickeatbackend.domain.restaurant.entity.DataProvider;
 import com.pickeat.pickeatbackend.domain.restaurant.entity.FoodCategory;
 import com.pickeat.pickeatbackend.domain.restaurant.entity.Restaurant;
 import com.pickeat.pickeatbackend.domain.restaurant.repository.RestaurantRepository;
+import com.pickeat.pickeatbackend.domain.review.entity.Review;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewSummaryService;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,11 +95,12 @@ class RestaurantServiceTest {
     void returnsOneLineReviewInRestaurantDetail() {
         Restaurant restaurant = Restaurant.builder().name("테스트 식당").latitude(37.58).longitude(127.0).build();
         when(restaurantRepository.findById(1L)).thenReturn(Optional.of(restaurant));
-        when(reviewSummaryService.getOneLineReviews(List.of(1L), null)).thenReturn(Map.of(1L, "양고기가 부드러워요"));
+        givenUserReview("양고기가 부드러워요");
 
         RestaurantResponse response = restaurantService.getRestaurant(1L, null);
 
         assertThat(response.oneLineReview()).isEqualTo("양고기가 부드러워요");
+        assertThat(response.oneLineReviewId()).isEqualTo(100L);
     }
 
     @Test
@@ -107,10 +108,19 @@ class RestaurantServiceTest {
     void fallsBackToCuratedIntroInRestaurantDetail() {
         Restaurant restaurant = Restaurant.builder().name("정돈").latitude(37.58).longitude(127.0).build();
         when(restaurantRepository.findById(1L)).thenReturn(Optional.of(restaurant));
-        when(reviewSummaryService.getOneLineReviews(List.of(1L), null)).thenReturn(Map.of());
         when(restaurantRepository.findCuratedOneLineIntro(1L)).thenReturn(Optional.of("바삭촉촉 정통 일식 돈까스"));
 
-        assertThat(restaurantService.getRestaurant(1L, null).oneLineReview()).isEqualTo("바삭촉촉 정통 일식 돈까스");
+        RestaurantResponse response = restaurantService.getRestaurant(1L, null);
+
+        assertThat(response.oneLineReview()).isEqualTo("바삭촉촉 정통 일식 돈까스");
+        assertThat(response.oneLineReviewId()).isNull();
+    }
+
+    private void givenUserReview(String content) {
+        Review review = org.mockito.Mockito.mock(Review.class);
+        when(review.getId()).thenReturn(100L);
+        when(review.getContent()).thenReturn(content);
+        when(reviewSummaryService.findOneLineSource(1L, null)).thenReturn(Optional.of(review));
     }
 
     @Test
@@ -118,7 +128,7 @@ class RestaurantServiceTest {
     void prefersUserReviewOverCuratedIntro() {
         Restaurant restaurant = Restaurant.builder().name("영동설렁탕").latitude(37.58).longitude(127.0).build();
         when(restaurantRepository.findById(1L)).thenReturn(Optional.of(restaurant));
-        when(reviewSummaryService.getOneLineReviews(List.of(1L), null)).thenReturn(Map.of(1L, "국물이 진해요"));
+        givenUserReview("국물이 진해요");
 
         assertThat(restaurantService.getRestaurant(1L, null).oneLineReview()).isEqualTo("국물이 진해요");
         org.mockito.Mockito.verify(restaurantRepository, org.mockito.Mockito.never()).findCuratedOneLineIntro(1L);

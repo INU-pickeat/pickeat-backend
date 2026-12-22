@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,11 +34,16 @@ public class ReviewSummaryService {
         if (!restaurantRepository.existsById(restaurantId)) {
             throw new BusinessException(RestaurantErrorCode.RESTAURANT_NOT_FOUND);
         }
-        Review latest = reviewRepository.findLatestPublicByRestaurantIds(List.of(restaurantId), viewerId).stream()
-                .findFirst().orElse(null);
+        Review latest = findOneLineSource(restaurantId, viewerId).orElse(null);
         return new ReviewSummaryResponse(restaurantId, reviewRepository.countPublicByRestaurantId(restaurantId),
                 latest == null ? ReviewOneLiner.NO_REVIEW : ReviewOneLiner.from(latest.getContent()),
                 latest == null ? null : latest.getId(), getTopKeywords(restaurantId));
+    }
+
+    // 한줄평의 원본 후기. 식당 상세도 신고에 쓸 후기 번호가 필요해 함께 쓴다.
+    @Transactional(readOnly = true)
+    public Optional<Review> findOneLineSource(Long restaurantId, Long viewerId) {
+        return reviewRepository.findLatestPublicByRestaurantIds(List.of(restaurantId), viewerId).stream().findFirst();
     }
 
     // 건수 내림차순, 같으면 enum 선언 순서로 상위 5개.

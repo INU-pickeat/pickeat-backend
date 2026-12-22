@@ -19,13 +19,13 @@ class RestaurantResponseTest {
     @Test
     @DisplayName("Google에서 받은 식당은 출처로 Google Maps를 내려준다")
     void attributesGoogleRestaurantToGoogleMaps() {
-        assertThat(RestaurantResponse.from(restaurant(DataProvider.GOOGLE), null).dataAttribution())
+        assertThat(RestaurantResponse.from(restaurant(DataProvider.GOOGLE), null, null).dataAttribution())
                 .isEqualTo("Google Maps");
     }
 
     @Test
     @DisplayName("운영자가 직접 넣은 식당은 출처가 없다")
     void hasNoAttributionForCuratedRestaurant() {
-        assertThat(RestaurantResponse.from(restaurant(DataProvider.CURATED), null).dataAttribution()).isNull();
+        assertThat(RestaurantResponse.from(restaurant(DataProvider.CURATED), null, null).dataAttribution()).isNull();
     }
 }
