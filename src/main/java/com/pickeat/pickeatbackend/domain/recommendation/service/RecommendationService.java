@@ -44,13 +44,18 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClientException;
 
 // DB 우선, 부족할 때만 Google 하이브리드(M2 계약 개편). DB에서 카테고리·가격·데이트 프랜차이즈
 // 필터를 통과한 유효 후보가 합계 10개 미만이거나, 요청한 카테고리 중 5개 미만인 카테고리가 있으면
 // 부족한 카테고리만 Google Places로 보충한다.
+@Slf4j
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RecommendationService {
@@ -86,6 +91,10 @@ public class RecommendationService {
     private record FoundPlace(GooglePlaceResponse place, Categories searchCategories) {
     }
 
+    // failure: 검색 도중 난 Google 통신 오류. 없으면 null이고, 있으면 places에는 그 전까지 받은 식당만 있다.
+    private record GoogleSearchResult(List<FoundPlace> places, RestClientException failure) {
+    }
+
     // 같은 구역·카테고리를 최근에 Google로 보충했는지 기억한다. 식당이 원래 적은 구역에서 요청마다
     // Google을 다시 부르지 않기 위한 것이다. 키는 "카테고리:위도*100:경도*100"(약 1km 격자).
     // ponytail: 인스턴스 메모리라 재시작하면 비워지고 인스턴스가 여러 대면 공유되지 않는다. 키를 지우지 않아
@@ -101,6 +110,7 @@ public class RecommendationService {
     private final RecommendationExclusionRepository exclusionRepository;
     private final MemberRepository memberRepository;
     private final ReviewSummaryService reviewSummaryService;
+    private final TransactionTemplate transactionTemplate;
     private final RandomGenerator random;
 
     @Autowired
@@ -113,13 +123,16 @@ public class RecommendationService {
             RecommendationCandidateRepository candidateRepository,
             RecommendationExclusionRepository exclusionRepository,
             MemberRepository memberRepository,
-            ReviewSummaryService reviewSummaryService
+            ReviewSummaryService reviewSummaryService,
+            TransactionTemplate transactionTemplate
     ) {
         this(googlePlacesClient, restaurantService, restaurantRepository, scoreCalculator, sessionRepository,
-                candidateRepository, exclusionRepository, memberRepository, reviewSummaryService, new Random());
+                candidateRepository, exclusionRepository, memberRepository, reviewSummaryService, transactionTemplate,
+                new Random());
     }
 
-    @Transactional
+    // Google 응답을 기다리는 동안 DB 커넥션을 잡지 않도록 이 메서드에는 트랜잭션을 걸지 않는다.
+    // 식당 저장은 한 곳씩(upsertFromGoogle), 세션과 후보 저장은 마지막에 한 번 짧게 커밋한다.
     public RecommendationResponse recommend(RecommendationRequest request, Long memberId) {
         int radiusMeters = SearchRadius.resolve(request.latitude(), request.longitude(), request.radiusMeters());
         List<RestaurantCandidate> candidates = findValidCandidates(request, radiusMeters);
@@ -127,19 +140,28 @@ public class RecommendationService {
         Set<FoodCategory> categoriesToFill = categoriesToFill(request, candidates, radiusMeters);
         if (!categoriesToFill.isEmpty()) {
             Set<String> includedTypes = FoodCategory.toGooglePrimaryTypes(categoriesToFill);
-            List<FoundPlace> foundPlaces =
+            GoogleSearchResult searchResult =
                     findGooglePlaces(request, radiusMeters, includedTypes, categoriesToFill, ThreadLocalRandom.current());
+            List<FoundPlace> foundPlaces = searchResult.places();
             Set<String> closedPlaceIds = foundPlaces.stream()
                     .map(FoundPlace::place)
                     .filter(place -> closurePriority(place) > 0)
                     .map(GooglePlaceResponse::id)
                     .collect(Collectors.toSet());
-            foundPlaces.forEach(found -> restaurantService.upsertFromGoogle(found.place(), found.searchCategories()));
-            Instant now = Instant.now();
-            categoriesToFill.forEach(category -> lastGoogleFillAt.put(fillKey(request, category, radiusMeters), now));
+            foundPlaces.forEach(this::saveFoundPlace);
+            // 검색이 중간에 실패했으면 기록하지 않아 다음 요청에서 다시 보충한다.
+            if (searchResult.failure() == null) {
+                Instant now = Instant.now();
+                categoriesToFill.forEach(
+                        category -> lastGoogleFillAt.put(fillKey(request, category, radiusMeters), now));
+            }
             candidates = findValidCandidates(request, radiusMeters).stream()
                     .filter(candidate -> !closedPlaceIds.contains(candidate.restaurant().getGooglePlaceId()))
                     .toList();
+            // 보여줄 후보가 없으면 "조건에 맞는 식당 없음"으로 오해하지 않도록 오류로 응답한다.
+            if (candidates.isEmpty() && searchResult.failure() != null) {
+                throw searchResult.failure();
+            }
         }
 
         Comparator<ScoredCandidate> byPriority = candidatePriority(request.requiresParking());
@@ -156,6 +178,11 @@ public class RecommendationService {
                 .map(Map.Entry::getKey)
                 .toList();
 
+        return transactionTemplate.execute(status -> saveSession(request, memberId, radiusMeters, topCandidates));
+    }
+
+    private RecommendationResponse saveSession(
+            RecommendationRequest request, Long memberId, int radiusMeters, List<ScoredCandidate> topCandidates) {
         RecommendationRequest.PriceRange priceRange = request.priceRange();
         RecommendationSession session = sessionRepository.save(RecommendationSession.builder()
                 .member(memberRepository.getReferenceById(memberId))
@@ -173,6 +200,15 @@ public class RecommendationService {
                 toCandidateEntities(session, topCandidates));
 
         return toResponse(session, topRanked(savedCandidates));
+    }
+
+    private void saveFoundPlace(FoundPlace found) {
+        try {
+            restaurantService.upsertFromGoogle(found.place(), found.searchCategories());
+        } catch (DataIntegrityViolationException exception) {
+            // 주로 다른 요청이 같은 식당을 방금 저장한 경우다. 저장된 행은 이어지는 후보 재조회에서 읽는다.
+            log.warn("Google 식당 저장 건너뜀 placeId={}", found.place().id(), exception);
+        }
     }
 
     // Google로 보충할 카테고리를 고른다. 합계가 10개 미만이면 요청한 카테고리 전부, 아니면 후보가
@@ -277,25 +313,32 @@ public class RecommendationService {
         return candidates.stream().filter(candidate -> candidate.getResultRank() <= TOP_RESULT_COUNT).toList();
     }
 
-    private List<FoundPlace> findGooglePlaces(RecommendationRequest request, double radiusMeters,
+    // 통신 오류가 나면 남은 검색을 건너뛰고 그때까지 받은 식당을 돌려준다. 장애 때 호출마다 타임아웃을 기다리지 않는다.
+    private GoogleSearchResult findGooglePlaces(RecommendationRequest request, double radiusMeters,
             Set<String> includedTypes, Set<FoodCategory> categoriesToFill, RandomGenerator random) {
         List<String> types = new ArrayList<>(includedTypes);
         Map<String, FoundPlace> uniquePlaces = new LinkedHashMap<>();
-        for (int start = 0; start < types.size(); start += 50) {
-            Set<String> batch = Set.copyOf(types.subList(start, Math.min(start + 50, types.size())));
-            googlePlacesClient.findNearbyRestaurants(
-                            request.latitude(), request.longitude(), radiusMeters,
-                            GooglePlacesClient.RankPreference.POPULARITY, batch)
-                    .forEach(place -> mergeFoundPlace(uniquePlaces, new FoundPlace(place, null)));
+        RestClientException failure = null;
+        try {
+            for (int start = 0; start < types.size(); start += 50) {
+                Set<String> batch = Set.copyOf(types.subList(start, Math.min(start + 50, types.size())));
+                googlePlacesClient.findNearbyRestaurants(
+                                request.latitude(), request.longitude(), radiusMeters,
+                                GooglePlacesClient.RankPreference.POPULARITY, batch)
+                        .forEach(place -> mergeFoundPlace(uniquePlaces, new FoundPlace(place, null)));
+            }
+            List<SearchKeyword> keywords = SEARCH_KEYWORDS.getOrDefault(request.companionType(), List.of()).stream()
+                    .filter(keyword -> keyword.matchesAny(categoriesToFill))
+                    .toList();
+            for (SearchKeyword keyword : pickKeywords(keywords, random)) {
+                googlePlacesClient.searchText(request.latitude(), request.longitude(), radiusMeters, keyword.text())
+                        .forEach(place -> mergeFoundPlace(uniquePlaces, new FoundPlace(place, keyword.categories())));
+            }
+        } catch (RestClientException exception) {
+            log.warn("추천 Google 검색 실패, 그때까지 받은 식당={}곳", uniquePlaces.size(), exception);
+            failure = exception;
         }
-        List<SearchKeyword> keywords = SEARCH_KEYWORDS.getOrDefault(request.companionType(), List.of()).stream()
-                .filter(keyword -> keyword.matchesAny(categoriesToFill))
-                .toList();
-        for (SearchKeyword keyword : pickKeywords(keywords, random)) {
-            googlePlacesClient.searchText(request.latitude(), request.longitude(), radiusMeters, keyword.text())
-                    .forEach(place -> mergeFoundPlace(uniquePlaces, new FoundPlace(place, keyword.categories())));
-        }
-        return List.copyOf(uniquePlaces.values());
+        return new GoogleSearchResult(List.copyOf(uniquePlaces.values()), failure);
     }
 
     private void mergeFoundPlace(Map<String, FoundPlace> places, FoundPlace found) {
