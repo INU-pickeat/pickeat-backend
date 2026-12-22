@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -49,7 +50,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.ResourceAccessException;
 
 @ExtendWith(MockitoExtension.class)
 class RecommendationServiceTest {
@@ -84,7 +89,8 @@ class RecommendationServiceTest {
         return new RecommendationService(
                 googlePlacesClient, restaurantService, restaurantRepository, new RecommendationScoreCalculator(),
                 sessionRepository, candidateRepository, exclusionRepository, memberRepository,
-                reviewSummaryService, new Random(seed));
+                reviewSummaryService, new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                new Random(seed));
     }
 
     private RecommendationRequest request(CompanionType companionType) {
@@ -458,6 +464,78 @@ class RecommendationServiceTest {
         recommendationService.recommend(request(CompanionType.DATE), 1L);
 
         verify(restaurantService).upsertFromGoogle(place, null);
+    }
+
+    @Test
+    @DisplayName("Google 검색이 실패하면 DB 후보로 추천하고 다음 요청에서 다시 보충한다")
+    void recommendsDatabaseCandidatesAndRetriesFillAfterGoogleFailure() {
+        stubPersistence();
+        when(googlePlacesClient.findNearbyRestaurants(
+                eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet()))
+                .thenThrow(new ResourceAccessException("timeout"));
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0))
+                .thenReturn(candidatesOf(FoodCategory.KOREAN, 2));
+
+        RecommendationResponse first = recommendationService.recommend(request(CompanionType.DATE), 1L);
+        recommendationService.recommend(request(CompanionType.DATE), 1L);
+
+        assertThat(first.items()).hasSize(2);
+        verify(googlePlacesClient, times(2)).findNearbyRestaurants(
+                eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet());
+    }
+
+    @Test
+    @DisplayName("Google 검색이 실패하고 보여줄 후보도 없으면 빈 추천을 저장하지 않고 오류를 던진다")
+    void throwsWithoutSavingSessionWhenGoogleFailsAndNoCandidateExists() {
+        when(googlePlacesClient.findNearbyRestaurants(
+                eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet()))
+                .thenThrow(new ResourceAccessException("timeout"));
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> recommendationService.recommend(request(CompanionType.DATE), 1L))
+                .isInstanceOf(ResourceAccessException.class);
+        verify(sessionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("검색어 검색만 실패하면 먼저 받은 장소 유형 검색 결과는 저장하고 남은 검색은 건너뛴다")
+    void keepsNearbyResultsWhenKeywordSearchFails() {
+        stubPersistence();
+        GooglePlaceResponse ramen = googlePlace("ramen", "ramen_restaurant");
+        when(googlePlacesClient.findNearbyRestaurants(
+                eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet()))
+                .thenReturn(List.of(ramen));
+        when(googlePlacesClient.searchText(eq(37.5), eq(127.0), eq(1000.0), anyString()))
+                .thenThrow(new ResourceAccessException("timeout"));
+        // 처음에는 후보가 없고, 받은 식당을 저장한 뒤 재조회에서 나타난다.
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0))
+                .thenReturn(List.of(), List.of(new RestaurantCandidate(restaurantWithId(7L, "보충 식당"), 100)));
+
+        RecommendationResponse response = recommendationService.recommend(request(CompanionType.SOLO), 1L);
+
+        assertThat(response.items()).extracting(RecommendationResponse.Item::restaurantId).containsExactly(7L);
+        verify(restaurantService).upsertFromGoogle(ramen, null);
+        verify(googlePlacesClient, times(1)).searchText(eq(37.5), eq(127.0), eq(1000.0), anyString());
+    }
+
+    @Test
+    @DisplayName("다른 요청이 같은 식당을 먼저 저장해 충돌해도 나머지 식당을 저장하고 추천한다")
+    void continuesWhenAnotherRequestSavedSamePlaceFirst() {
+        stubPersistence();
+        GooglePlaceResponse conflicted = googlePlace("conflicted", "korean_restaurant");
+        GooglePlaceResponse next = googlePlace("next", "korean_restaurant");
+        when(googlePlacesClient.findNearbyRestaurants(
+                eq(37.5), eq(127.0), eq(1000.0), eq(GooglePlacesClient.RankPreference.POPULARITY), anySet()))
+                .thenReturn(List.of(conflicted, next));
+        when(restaurantService.upsertFromGoogle(conflicted, null))
+                .thenThrow(new DataIntegrityViolationException("google_place_id"));
+        when(restaurantRepository.findWithinRadius(37.5, 127.0, 1000.0))
+                .thenReturn(candidatesOf(FoodCategory.KOREAN, 2));
+
+        RecommendationResponse response = recommendationService.recommend(request(CompanionType.DATE), 1L);
+
+        assertThat(response.items()).hasSize(2);
+        verify(restaurantService).upsertFromGoogle(next, null);
     }
 
     @Test
