@@ -13,7 +13,7 @@ AI 개발 도구(Claude Code, Codex 등)가 작업 전에 확인할 공통 지�
 
 - 문서에 정해진 규칙을 따른다. 문서에 없는 규칙은 임의로 정하지 않고 먼저 확인한다
 - 이 파일과 `docs/`의 규칙 문서에는 잘 바뀌지 않는 규칙만 둔다. API 명세·기획은 Notion이 원본이다
-  - API 명세: Notion BE > API SPECIFICATION
+  - API 명세: Notion BE > API SPECIFICATION (BE 페이지 안의 인라인 DB, 데이터 소스 `collection://23a482bd-b23e-83fc-bf00-8736e88dac85`). 고치기 전에 BE 페이지에서 이 DB가 맞는지 확인하고, 다른 DB로 바뀌었거나 휴지통에 있으면 고치지 말고 멈춰서 보고한다
   - 코드·네이밍 컨벤션 원본, ERD: Notion [BE](https://app.notion.com/p/3d4482bdb23e80038885edb637243716)
 - 브랜치·커밋·PR은 [docs/development-cycle.md](docs/development-cycle.md)를 따른다
 - PR 전에는 [docs/quality-gates.md](docs/quality-gates.md)를 확인한다
@@ -22,7 +22,7 @@ AI 개발 도구(Claude Code, Codex 등)가 작업 전에 확인할 공통 지�
 
 ## 작업 시작·완료 형식
 
-작업을 시작하기 전에 아래 항목을 적고, [docs/progress.md](docs/progress.md)의 "구현 현황"에 `- [ ]` 항목을 추가한다.
+작업을 시작하기 전에 아래 항목을 정한다. 기록은 PR 본문에 남긴다.
 
 | 항목 | 내용 |
 | --- | --- |
@@ -30,11 +30,13 @@ AI 개발 도구(Claude Code, Codex 등)가 작업 전에 확인할 공통 지�
 | Constraints | 지켜야 할 제약 |
 | Done | 완료 조건 |
 
-작업을 마치면 구현 현황 항목을 `- [x]`로 체크하고(PR 번호 포함) 다음 작업을 새 항목으로 추가한 뒤, 아래 내용을 남긴다.
+작업을 마치면 PR 본문 "테스트" 절에 아래 내용을 남긴다.
 
 - 실행한 명령과 결과
 - 실행하지 못한 검사와 이유
 - 남은 위험
+
+[docs/progress.md](docs/progress.md)는 PR마다 고치지 않는다. 병렬 PR이 같은 파일을 고쳐 매번 충돌이 났기 때문이다(2026-12-22 결정). "다음 작업 순서"가 바뀌거나 운영 장애가 났을 때만 고친다. README와 `docs/domains/`도 API 계약이나 결정이 실제로 바뀐 PR에서만 고친다.
 
 ## 개인 작업 폴더
 
