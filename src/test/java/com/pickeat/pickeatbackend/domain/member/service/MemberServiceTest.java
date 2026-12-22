@@ -1,6 +1,5 @@
 package com.pickeat.pickeatbackend.domain.member.service;
 
-import com.pickeat.pickeatbackend.domain.member.dto.PasswordResetRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,8 +9,10 @@ import static org.mockito.Mockito.when;
 import com.pickeat.pickeatbackend.domain.member.dto.LoginRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.LoginResponse;
 import com.pickeat.pickeatbackend.domain.member.dto.MemberProfileResponse;
+import com.pickeat.pickeatbackend.domain.member.dto.PasswordResetRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.SignUpRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.UpdateProfileRequest;
+import com.pickeat.pickeatbackend.domain.member.entity.EmailVerificationPurpose;
 import com.pickeat.pickeatbackend.domain.member.entity.Member;
 import com.pickeat.pickeatbackend.domain.member.repository.MemberRepository;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
@@ -44,7 +45,7 @@ class MemberServiceTest {
     private MemberService memberService;
 
     private SignUpRequest request() {
-        return new SignUpRequest("test@pickeat.com", "password123", "픽잇러");
+        return new SignUpRequest("test@pickeat.com", "password123", "픽잇러", "verification-token");
     }
 
     private Member savedMember() {
@@ -73,7 +74,7 @@ class MemberServiceTest {
 
         memberService.signUp(request());
 
-        verify(emailVerificationService).consume("test@pickeat.com");
+        verify(emailVerificationService).consume("test@pickeat.com", "verification-token", EmailVerificationPurpose.SIGNUP);
         ArgumentCaptor<Member> captor = ArgumentCaptor.forClass(Member.class);
         verify(memberRepository).save(captor.capture());
         assertThat(captor.getValue().getPassword()).isEqualTo("encoded-password");
@@ -140,9 +141,10 @@ class MemberServiceTest {
         when(memberRepository.findByEmail("test@pickeat.com")).thenReturn(Optional.of(member));
         when(passwordEncoder.encode("newpassword1")).thenReturn("encoded-new");
 
-        memberService.resetPassword(new PasswordResetRequest("test@pickeat.com", "newpassword1"));
+        memberService.resetPassword(new PasswordResetRequest("test@pickeat.com", "newpassword1", "verification-token"));
 
-        verify(emailVerificationService).consume("test@pickeat.com");
+        verify(emailVerificationService)
+                .consume("test@pickeat.com", "verification-token", EmailVerificationPurpose.PASSWORD_RESET);
         assertThat(member.getPassword()).isEqualTo("encoded-new");
         verify(authTokenService).revokeAll(member.getId());
     }

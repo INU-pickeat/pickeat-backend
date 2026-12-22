@@ -1,5 +1,6 @@
 package com.pickeat.pickeatbackend.domain.member.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -9,7 +10,8 @@ import java.util.Locale;
 public record SignUpRequest(
         @NotBlank @Email String email,
         @NotBlank @Size(min = 8, max = 64) String password,
-        @NotBlank @Size(max = 10) @Pattern(regexp = SignUpRequest.NICKNAME_PATTERN) String nickname
+        @NotBlank @Size(max = 10) @Pattern(regexp = SignUpRequest.NICKNAME_PATTERN) String nickname,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String verificationToken
 ) {
 
     /** 한글 완성형·영문·숫자만 허용한다. 공백·특수문자·이모지·자모는 거부한다. */

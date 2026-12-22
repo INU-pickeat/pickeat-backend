@@ -1,6 +1,8 @@
 package com.pickeat.pickeatbackend.domain.member.service;
 
+import com.pickeat.pickeatbackend.domain.member.dto.EmailVerificationConfirmResponse;
 import com.pickeat.pickeatbackend.domain.member.entity.EmailVerification;
+import com.pickeat.pickeatbackend.domain.member.entity.EmailVerificationPurpose;
 import com.pickeat.pickeatbackend.domain.member.exception.MemberErrorCode;
 import com.pickeat.pickeatbackend.domain.member.repository.EmailVerificationRepository;
 import com.pickeat.pickeatbackend.domain.member.repository.MemberRepository;
@@ -45,23 +47,22 @@ public class EmailVerificationService {
         if (memberRepository.existsByEmail(email)) {
             throw new BusinessException(MemberErrorCode.DUPLICATE_EMAIL);
         }
-        issueCode(email, "[Pick Eat] 이메일 인증번호", "Pick Eat 이메일 인증번호는 %s입니다. 10분 안에 입력해 주세요.");
+        issueCode(email, EmailVerificationPurpose.SIGNUP, "[Pick Eat] 이메일 인증번호",
+                "Pick Eat 이메일 인증번호는 %s입니다. 10분 안에 입력해 주세요.");
     }
 
-    // 가입한 이메일에만 보낸다. 가입용 인증은 미가입 이메일에만 생기므로 같은 테이블·확인 API를 써도
-    // 두 용도가 섞이지 않는다. 확인은 POST /auth/email-verifications/confirm을 그대로 쓴다.
     @Transactional
     public void sendPasswordResetCode(String email) {
         if (!memberRepository.existsByEmail(email)) {
             throw new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND);
         }
-        issueCode(email, "[Pick Eat] 비밀번호 재설정 인증번호",
+        issueCode(email, EmailVerificationPurpose.PASSWORD_RESET, "[Pick Eat] 비밀번호 재설정 인증번호",
                 "Pick Eat 비밀번호 재설정 인증번호는 %s입니다. 10분 안에 입력해 주세요.");
     }
 
-    private void issueCode(String email, String subject, String textFormat) {
+    private void issueCode(String email, EmailVerificationPurpose purpose, String subject, String textFormat) {
+        EmailVerification verification = verificationRepository.findByEmailForUpdate(email).orElse(null);
         Instant now = Instant.now();
-        EmailVerification verification = verificationRepository.findById(email).orElse(null);
         if (verification != null && verification.getSentAt().plusMillis(resendCooldownMs).isAfter(now)) {
             throw new BusinessException(MemberErrorCode.EMAIL_VERIFICATION_TOO_FREQUENT);
         }
@@ -70,12 +71,13 @@ public class EmailVerificationService {
         if (verification == null) {
             verification = EmailVerification.builder()
                     .email(email)
+                    .purpose(purpose)
                     .codeHash(passwordEncoder.encode(code))
                     .sentAt(now)
                     .expiresAt(now.plusMillis(codeValidityMs))
                     .build();
         } else {
-            verification.replaceCode(passwordEncoder.encode(code), now, now.plusMillis(codeValidityMs));
+            verification.replaceCode(passwordEncoder.encode(code), purpose, now, now.plusMillis(codeValidityMs));
         }
         verificationRepository.saveAndFlush(verification);
 
@@ -92,33 +94,39 @@ public class EmailVerificationService {
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
-    public void confirm(String email, String code) {
-        EmailVerification verification = verificationRepository.findById(email)
+    public EmailVerificationConfirmResponse confirm(String email, String code) {
+        // 같은 행의 확인 요청을 직렬화해 실패 횟수와 발급 상태를 함께 보장한다.
+        EmailVerification verification = verificationRepository.findByEmailForUpdate(email)
                 .orElseThrow(() -> new BusinessException(MemberErrorCode.EMAIL_VERIFICATION_REQUIRED));
         Instant now = Instant.now();
 
+        if (verification.getPurpose() == null) {
+            throw new BusinessException(MemberErrorCode.EMAIL_VERIFICATION_REQUIRED);
+        }
         if (verification.isExpired(now)) {
             verificationRepository.delete(verification);
             throw new BusinessException(MemberErrorCode.EXPIRED_EMAIL_VERIFICATION_CODE);
         }
-        if (verification.isVerified(now)) {
-            return;
+        if (verification.getVerifiedAt() != null || verification.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+            throw new BusinessException(MemberErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
         }
-        if (verification.getFailedAttempts() >= MAX_FAILED_ATTEMPTS
-                || !passwordEncoder.matches(code, verification.getCodeHash())) {
+        if (!passwordEncoder.matches(code, verification.getCodeHash())) {
             verification.recordFailedAttempt();
             throw new BusinessException(MemberErrorCode.INVALID_EMAIL_VERIFICATION_CODE);
         }
-        verification.markVerified(now, now.plusMillis(signupValidityMs));
+
+        String token = AuthTokenService.generateToken();
+        Instant verifiedAt = Instant.now();
+        Instant expiresAt = verifiedAt.plusMillis(signupValidityMs);
+        verification.markVerified(AuthTokenService.hash(token), verifiedAt, expiresAt);
+        return new EmailVerificationConfirmResponse(token, expiresAt);
     }
 
     @Transactional
-    public void consume(String email) {
-        EmailVerification verification = verificationRepository.findById(email)
-                .orElseThrow(() -> new BusinessException(MemberErrorCode.EMAIL_VERIFICATION_REQUIRED));
-        if (!verification.isVerified(Instant.now())) {
+    public void consume(String email, String token, EmailVerificationPurpose purpose) {
+        if (token == null || token.isBlank() || verificationRepository.deleteValidToken(
+                email, AuthTokenService.hash(token), purpose, Instant.now()) != 1) {
             throw new BusinessException(MemberErrorCode.EMAIL_VERIFICATION_REQUIRED);
         }
-        verificationRepository.delete(verification);
     }
 }
