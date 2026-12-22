@@ -63,6 +63,8 @@ public class SecurityConfig {
                 .httpBasic(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/admin.html", "/api/admin/**").hasRole("ADMIN")
+                        // CSRF 토큰이 없으므로 쓰기는 이 주소만 연다. JSON 본문만 받아 다른 사이트의 폼 전송은 400, 스크립트는 CORS로 막힌다.
+                        .requestMatchers(HttpMethod.POST, "/api/admin/closure-candidates/*/review").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .build();
     }

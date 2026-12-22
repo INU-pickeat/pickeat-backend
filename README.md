@@ -144,6 +144,7 @@ PostGIS가 설치되어 있어야 하며, CI에서는 별도의 PostGIS 서비�
 - 탐색 스팟 한줄평(`oneLineIntro`)은 앱 내 사용자 후기 기반 — 식당별 가장 최근 공개 후기의 첫 줄(최대 50자), 후기가 없으면 `"후기가 없습니다."`
 - 관리자 대시보드 (`/admin.html`, `GET /api/admin/stats?days=7`) — HTTP Basic 인증. 사용자 테스트용으로 결정 소요 시간, Pick 전환율, Pick한 순위, 제외 사유, 프랜차이즈 노출, 후기 작성률, 재방문 회원을 기존 테이블에서 집계한다
 - 관리자 운영 상태 (`/admin.html` 아래쪽, `GET /api/admin/system`) — 같은 관리자 인증. 별도 모니터링 서버 대신 API 경로별 호출 수·5xx·응답 시간, Google API 호출 수와 예상 비용, DB 커넥션, JVM 힙, 최근 500 오류 50건, 느린 쿼리 TOP 10(`pg_stat_statements`)을 보여준다. 느린 쿼리를 뺀 값은 서버 메모리에 있어 배포·재시작하면 0부터 센다
+- 관리자 폐업 의심 목록 (`/admin.html`, `GET /api/admin/closure-candidates`, `POST /api/admin/closure-candidates/{id}/review`) — 같은 관리자 인증. 서울 식당을 매일 7분의 1씩 행정안전부 인허가 데이터와 비교해 폐업으로 나온 식당을 모은다. 관리자가 `{"closed": true}`로 확인하면 추천에서 빠지고, `false`면 목록에서만 지운다. 자동으로 빼지 않는다
 - 초기 탐색 스팟 조회 API (`GET /api/v1/discovery-spots`) — 인증 없이 신사·혜화·서촌·한남·종로와 지역별 고정 노출 식당을 순서대로 조회
 
 추천 세션당 Pick은 하나만 허용하고, 다른 세션에서는 같은 식당을 다시 선택할 수 있습니다. 지도와 캘린더는 후기를 작성한(REVIEWED) Pick만 보여 줍니다.

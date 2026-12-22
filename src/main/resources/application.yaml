@@ -43,6 +43,14 @@ restaurant-status-refresh:
   daily-limit: ${RESTAURANT_STATUS_REFRESH_DAILY_LIMIT:130}
   cron: ${RESTAURANT_STATUS_REFRESH_CRON:0 0 4 * * *}
 
+# 서울 식당을 인허가 데이터와 비교해 폐업 의심 목록을 만든다. 인증키가 없으면 아무것도 하지 않는다.
+licence-closure-check:
+  enabled: ${LICENCE_CLOSURE_CHECK_ENABLED:true}
+  cron: ${LICENCE_CLOSURE_CHECK_CRON:0 0 5 * * *}
+
+data-go-kr:
+  service-key: ${DATA_GO_KR_SERVICE_KEY:}
+
 jwt:
   secret: ${JWT_SECRET:}
   access-token-validity-ms: ${JWT_ACCESS_TOKEN_VALIDITY_MS:1800000}

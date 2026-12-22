@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -50,9 +51,9 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(errorCode.getStatus()).body(ErrorResponse.from(errorCode));
     }
 
-    // 필수 쿼리 파라미터 누락(year 없음)이나 타입 불일치(month=abc), 깨진 JSON 본문도 같은 입력 오류 계약으로 응답한다.
+    // 필수 쿼리 파라미터 누락(year 없음)이나 타입 불일치(month=abc), 깨진 JSON 본문, JSON이 아닌 본문도 같은 입력 오류 계약으로 응답한다.
     @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class,
-            HttpMessageNotReadableException.class})
+            HttpMessageNotReadableException.class, HttpMediaTypeNotSupportedException.class})
     public ResponseEntity<ErrorResponse> handleInvalidRequestParameter(Exception e) {
         GlobalErrorCode errorCode = GlobalErrorCode.INVALID_INPUT;
         return ResponseEntity.status(errorCode.getStatus()).body(ErrorResponse.from(errorCode));

@@ -77,6 +77,28 @@ WHERE excluded_at IS NOT NULL
 ORDER BY excluded_at DESC;
 ```
 
+## 폐업 의심 식당 확인
+
+서울 식당을 매일 05:00(KST)에 7분의 1씩 인허가 데이터와 비교한다. 결과는 관리자 화면의 "폐업 의심"에 쌓인다. 일주일에 한 번 정도 확인한다.
+
+1. 네이버·카카오·Google 지도 링크로 실제 영업 여부를 본다. 카페·패스트푸드는 휴게음식점으로 다시 허가받아 영업 중일 수 있다.
+2. 문을 닫았으면 "폐업 확인"을 누른다. 추천에서 바로 빠지고 식당 상세·Pick·후기는 남는다.
+3. 영업 중이면 "영업 중"을 누른다. 같은 인허가로는 다시 올라오지 않는다.
+
+잘못 눌렀으면 아래 SQL로 목록에 되돌린다.
+
+```sql
+BEGIN;
+UPDATE restaurants SET excluded_at = NULL, excluded_reason = NULL
+WHERE id = :restaurant_id AND excluded_reason LIKE '폐업 확인 (%인허가 대조)';
+
+UPDATE restaurant_closure_candidates SET status = 'PENDING', reviewed_at = NULL
+WHERE restaurant_id = :restaurant_id AND status <> 'PENDING';
+COMMIT;
+```
+
+- 인증키는 `DATA_GO_KR_SERVICE_KEY`다. 비어 있으면 작업을 건너뛰고 경고 로그만 남긴다. `LICENCE_CLOSURE_CHECK_ENABLED=false`로 끄고 `LICENCE_CLOSURE_CHECK_CRON`으로 시각을 바꾼다. 로컬 프로필과 Gradle 테스트에서는 꺼져 있다.
+- 실행 결과는 `인허가 폐업 점검 완료` 로그에 대상·의심·못맞춤·실패 수로 남는다. 5번 연속 실패하면 그날은 멈춘다.
 
 ## Google 영업 상태 재확인
 
