@@ -45,10 +45,10 @@ class ReviewSummaryServiceTest {
                 ReviewFixtures.pick(30L, ReviewFixtures.member(1L, "작성자"), ReviewFixtures.restaurant(10L, "테스트 식당")),
                 ReviewVisibility.PUBLIC, "양고기가 부드러워요\n또 올게요", List.of());
         when(restaurantRepository.existsById(10L)).thenReturn(true);
-        when(reviewRepository.countByRestaurantIdAndVisibility(10L, ReviewVisibility.PUBLIC)).thenReturn(3L);
-        when(reviewRepository.findLatestPublicByRestaurantIds(List.of(10L))).thenReturn(List.of(latest));
+        when(reviewRepository.countPublicByRestaurantId(10L)).thenReturn(3L);
+        when(reviewRepository.findLatestPublicByRestaurantIds(List.of(10L), null)).thenReturn(List.of(latest));
 
-        ReviewSummaryResponse response = reviewSummaryService.getSummary(10L);
+        ReviewSummaryResponse response = reviewSummaryService.getSummary(10L, null);
 
         assertThat(response.reviewCount()).isEqualTo(3L);
         assertThat(response.oneLineReview()).isEqualTo("양고기가 부드러워요");
@@ -58,10 +58,10 @@ class ReviewSummaryServiceTest {
     @DisplayName("후기가 없으면 0건과 '후기가 없습니다.'를 돌려준다")
     void returnsEmptySummary() {
         when(restaurantRepository.existsById(10L)).thenReturn(true);
-        when(reviewRepository.countByRestaurantIdAndVisibility(10L, ReviewVisibility.PUBLIC)).thenReturn(0L);
-        when(reviewRepository.findLatestPublicByRestaurantIds(List.of(10L))).thenReturn(List.of());
+        when(reviewRepository.countPublicByRestaurantId(10L)).thenReturn(0L);
+        when(reviewRepository.findLatestPublicByRestaurantIds(List.of(10L), null)).thenReturn(List.of());
 
-        ReviewSummaryResponse response = reviewSummaryService.getSummary(10L);
+        ReviewSummaryResponse response = reviewSummaryService.getSummary(10L, null);
 
         assertThat(response.reviewCount()).isZero();
         assertThat(response.oneLineReview()).isEqualTo("후기가 없습니다.");
@@ -80,7 +80,7 @@ class ReviewSummaryServiceTest {
                 new ReviewKeywordCount(ReviewKeyword.KIND_SERVICE, 1L),
                 new ReviewKeywordCount(ReviewKeyword.FRESH_INGREDIENTS, 1L)));
 
-        ReviewSummaryResponse response = reviewSummaryService.getSummary(10L);
+        ReviewSummaryResponse response = reviewSummaryService.getSummary(10L, null);
 
         assertThat(response.topKeywords()).containsExactly(
                 new ReviewSummaryResponse.KeywordCount("TASTY", "음식이 맛있어요", 3),
@@ -95,7 +95,7 @@ class ReviewSummaryServiceTest {
     void rejectsUnknownRestaurant() {
         when(restaurantRepository.existsById(999L)).thenReturn(false);
 
-        assertThatThrownBy(() -> reviewSummaryService.getSummary(999L))
+        assertThatThrownBy(() -> reviewSummaryService.getSummary(999L, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(RestaurantErrorCode.RESTAURANT_NOT_FOUND.getMessage());
         verifyNoInteractions(reviewRepository);
@@ -108,11 +108,11 @@ class ReviewSummaryServiceTest {
                 101L,
                 ReviewFixtures.pick(30L, ReviewFixtures.member(1L, "작성자"), ReviewFixtures.restaurant(10L, "테스트 식당")),
                 ReviewVisibility.PUBLIC, "분위기가 좋아요", List.of());
-        when(reviewRepository.findLatestPublicByRestaurantIds(List.of(10L, 11L))).thenReturn(List.of(latest));
+        when(reviewRepository.findLatestPublicByRestaurantIds(List.of(10L, 11L), null)).thenReturn(List.of(latest));
 
-        Map<Long, String> oneLiners = reviewSummaryService.getOneLineReviews(List.of(10L, 11L));
+        Map<Long, String> oneLiners = reviewSummaryService.getOneLineReviews(List.of(10L, 11L), null);
 
         assertThat(oneLiners).containsOnly(Map.entry(10L, "분위기가 좋아요"));
-        assertThat(reviewSummaryService.getOneLineReviews(List.of())).isEmpty();
+        assertThat(reviewSummaryService.getOneLineReviews(List.of(), null)).isEmpty();
     }
 }

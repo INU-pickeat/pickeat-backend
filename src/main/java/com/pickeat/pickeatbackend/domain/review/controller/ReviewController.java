@@ -4,9 +4,11 @@ import com.pickeat.pickeatbackend.domain.review.dto.CreateReviewRequest;
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewImageUploadRequest;
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewImageUploadResponse;
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewLikeResponse;
+import com.pickeat.pickeatbackend.domain.review.dto.ReviewReportRequest;
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewResponse;
 import com.pickeat.pickeatbackend.domain.review.dto.UpdateReviewRequest;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewLikeService;
+import com.pickeat.pickeatbackend.domain.review.service.ReviewModerationService;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ public class ReviewController {
 
     private final ReviewService reviewService;
     private final ReviewLikeService reviewLikeService;
+    private final ReviewModerationService reviewModerationService;
 
     @PostMapping
     public ResponseEntity<ReviewResponse> create(
@@ -87,5 +90,16 @@ public class ReviewController {
             @AuthenticationPrincipal Long memberId
     ) {
         return ResponseEntity.ok(reviewLikeService.unlike(reviewId, memberId));
+    }
+
+    // 신고한 사람에게는 바로 보이지 않고, 다른 사람에게는 운영자가 확인해 숨긴 뒤에 보이지 않는다.
+    @PostMapping("/{reviewId}/reports")
+    public ResponseEntity<Void> report(
+            @PathVariable Long reviewId,
+            @Valid @RequestBody ReviewReportRequest request,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        reviewModerationService.report(reviewId, request, memberId);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 }

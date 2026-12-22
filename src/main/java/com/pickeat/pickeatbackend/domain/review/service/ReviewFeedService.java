@@ -26,7 +26,7 @@ public class ReviewFeedService {
     private final ReviewRepository reviewRepository;
     private final ReviewLikeRepository reviewLikeRepository;
 
-    // 공개 후기만 최신순으로 내려준다. cursor는 이전 응답의 nextCursor이며, 없으면 첫 페이지다.
+    // 공개 후기만 최신순으로 내려준다. 숨긴 후기, 차단한 작성자와 내가 신고한 후기는 뺀다. cursor는 이전 응답의 nextCursor이며, 없으면 첫 페이지다.
     @Transactional(readOnly = true)
     public FeedResponse getFeed(Long memberId, Long cursor, int size) {
         if (size < 1 || size > MAX_PAGE_SIZE || (cursor != null && cursor < 1)) {
@@ -35,8 +35,8 @@ public class ReviewFeedService {
         // 다음 페이지가 있는지 알기 위해 한 건 더 읽는다.
         Pageable limit = PageRequest.of(0, size + 1);
         List<Review> fetched = cursor == null
-                ? reviewRepository.findPublicFeed(limit)
-                : reviewRepository.findPublicFeedBefore(cursor, limit);
+                ? reviewRepository.findPublicFeed(memberId, limit)
+                : reviewRepository.findPublicFeedBefore(memberId, cursor, limit);
         boolean hasNext = fetched.size() > size;
         List<Review> page = hasNext ? fetched.subList(0, size) : fetched;
         if (page.isEmpty()) {

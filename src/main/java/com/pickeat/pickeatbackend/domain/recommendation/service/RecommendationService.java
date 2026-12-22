@@ -404,7 +404,8 @@ public class RecommendationService {
                 ? session.getRadiusMeters()
                 : SearchRadius.defaultMeters(latitude, longitude);
         return RecommendationResponse.of(session.getId(), radiusMeters, SearchRadius.options(latitude, longitude),
-                session.isParkingRequired(), candidates, reviewSummaryService.getOneLineReviews(restaurantIds));
+                session.isParkingRequired(), candidates,
+                reviewSummaryService.getOneLineReviews(restaurantIds, session.getMember().getId()));
     }
 
     private List<RecommendationCandidate> visibleCandidates(Long sessionId) {

@@ -37,12 +37,14 @@ public interface ReviewLikeRepository extends JpaRepository<ReviewLike, Long> {
             """)
     List<ReviewLikeStats> findLikeStats(@Param("memberId") Long memberId, @Param("reviewIds") Collection<Long> reviewIds);
 
-    // 알림: 내 후기에 다른 사람이 누른 좋아요를 최신순으로 읽는다. 좋아요를 취소하면 알림도 사라진다.
+    // 알림: 내 후기에 다른 사람이 누른 좋아요를 최신순으로 읽는다. 좋아요를 취소하면 알림도 사라지고, 차단한 회원의 좋아요는 빠진다.
     @Query("""
             SELECT new com.pickeat.pickeatbackend.domain.review.repository.LikeNotification(
                 r.id, r.restaurant.name, m.nickname, m.profileImageUrl, l.createdAt)
             FROM ReviewLike l JOIN l.review r JOIN l.member m
             WHERE r.member.id = :memberId AND m.id <> :memberId
+              AND NOT EXISTS (SELECT 1 FROM MemberBlock b
+                              WHERE b.memberId = :memberId AND b.blockedMemberId = m.id)
             ORDER BY l.createdAt DESC, l.id DESC
             """)
     List<LikeNotification> findLikeNotifications(@Param("memberId") Long memberId, Limit limit);

@@ -5,8 +5,8 @@ import com.pickeat.pickeatbackend.domain.restaurant.repository.RestaurantReposit
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewOneLiner;
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewSummaryResponse;
 import com.pickeat.pickeatbackend.domain.review.dto.ReviewSummaryResponse.KeywordCount;
+import com.pickeat.pickeatbackend.domain.review.entity.Review;
 import com.pickeat.pickeatbackend.domain.review.repository.ReviewKeywordCount;
-import com.pickeat.pickeatbackend.domain.review.entity.ReviewVisibility;
 import com.pickeat.pickeatbackend.domain.review.repository.ReviewRepository;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
 import java.util.Collection;
@@ -29,15 +29,15 @@ public class ReviewSummaryService {
     static final int TOP_KEYWORD_LIMIT = 5;
 
     @Transactional(readOnly = true)
-    public ReviewSummaryResponse getSummary(Long restaurantId) {
+    public ReviewSummaryResponse getSummary(Long restaurantId, Long viewerId) {
         if (!restaurantRepository.existsById(restaurantId)) {
             throw new BusinessException(RestaurantErrorCode.RESTAURANT_NOT_FOUND);
         }
-        long reviewCount = reviewRepository.countByRestaurantIdAndVisibility(
-                restaurantId, ReviewVisibility.PUBLIC);
-        String oneLineReview = getOneLineReviews(List.of(restaurantId))
-                .getOrDefault(restaurantId, ReviewOneLiner.NO_REVIEW);
-        return new ReviewSummaryResponse(restaurantId, reviewCount, oneLineReview, getTopKeywords(restaurantId));
+        Review latest = reviewRepository.findLatestPublicByRestaurantIds(List.of(restaurantId), viewerId).stream()
+                .findFirst().orElse(null);
+        return new ReviewSummaryResponse(restaurantId, reviewRepository.countPublicByRestaurantId(restaurantId),
+                latest == null ? ReviewOneLiner.NO_REVIEW : ReviewOneLiner.from(latest.getContent()),
+                latest == null ? null : latest.getId(), getTopKeywords(restaurantId));
     }
 
     // 건수 내림차순, 같으면 enum 선언 순서로 상위 5개.
@@ -50,13 +50,14 @@ public class ReviewSummaryService {
                 .toList();
     }
 
+    // viewerId가 차단하거나 신고한 후기는 건너뛰고 그다음 후기를 쓴다. 로그인하지 않았으면 null이다.
     // 후기가 있는 식당만 맵에 들어간다. 없는 식당은 호출한 쪽에서 ReviewOneLiner.NO_REVIEW로 채운다.
     @Transactional(readOnly = true)
-    public Map<Long, String> getOneLineReviews(Collection<Long> restaurantIds) {
+    public Map<Long, String> getOneLineReviews(Collection<Long> restaurantIds, Long viewerId) {
         if (restaurantIds.isEmpty()) {
             return Map.of();
         }
-        return reviewRepository.findLatestPublicByRestaurantIds(restaurantIds).stream()
+        return reviewRepository.findLatestPublicByRestaurantIds(restaurantIds, viewerId).stream()
                 .collect(Collectors.toMap(
                         review -> review.getRestaurant().getId(),
                         review -> ReviewOneLiner.from(review.getContent())));

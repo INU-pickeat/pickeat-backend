@@ -29,16 +29,16 @@ public class RestaurantService {
     private final ReviewSummaryService reviewSummaryService;
 
     @Transactional(readOnly = true)
-    public RestaurantResponse getRestaurant(Long restaurantId) {
+    public RestaurantResponse getRestaurant(Long restaurantId, Long viewerId) {
         Restaurant restaurant = restaurantRepository.findById(restaurantId)
                 .orElseThrow(() -> new BusinessException(RestaurantErrorCode.RESTAURANT_NOT_FOUND));
-        return RestaurantResponse.from(restaurant, oneLineReview(restaurantId));
+        return RestaurantResponse.from(restaurant, oneLineReview(restaurantId, viewerId));
     }
 
     // 상세의 "picker들의 한줄평": 최신 공개 사용자 후기 → 탐색 스팟 운영자 한줄평 → "후기가 없습니다."
     // 탐색 스팟 API의 oneLineIntro와 같은 우선순위다(2026-10-21).
-    private String oneLineReview(Long restaurantId) {
-        String userReview = reviewSummaryService.getOneLineReviews(List.of(restaurantId)).get(restaurantId);
+    private String oneLineReview(Long restaurantId, Long viewerId) {
+        String userReview = reviewSummaryService.getOneLineReviews(List.of(restaurantId), viewerId).get(restaurantId);
         if (userReview != null && !userReview.isBlank()) {
             return userReview;
         }

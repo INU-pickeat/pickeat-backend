@@ -117,6 +117,7 @@
             <a href="#users">사용자</a>
             <a href="#recommend">추천 품질</a>
             <a href="#closures">폐업 의심 <span class="badge" id="closuresBadge" hidden></span></a>
+            <a href="#reports">신고된 후기 <span class="badge" id="reportsBadge" hidden></span></a>
             <a href="#system">운영 상태</a>
             <a href="#errors">서버 오류 <span class="badge" id="errorsBadge" hidden></span></a>
         </div>
@@ -186,6 +187,12 @@
             <div class="panel scroll"><table id="closures"></table></div>
         </section>
 
+        <section class="view" id="view-reports" data-title="신고된 후기" hidden>
+            <p class="muted">"숨기기"는 작성자를 뺀 모두에게서 후기를 감춥니다. "문제 없음"은 목록에서만 지웁니다. 숨긴 후기는 목록에 남아 있어 되돌릴 수 있습니다. 사유가 PROFILE이면 작성자의 닉네임이나 프로필 사진에 대한 신고입니다.</p>
+            <p id="reportsError" role="alert"></p>
+            <div class="panel scroll"><table id="reports"></table></div>
+        </section>
+
         <section class="view" id="view-system" data-title="운영 상태" hidden>
             <p class="muted" id="systemNote"></p>
             <dl class="panel metrics" id="systemCards"></dl>
@@ -222,7 +229,7 @@
     };
 
     // 개요 "처리할 일"에 쓰는 값. 요청이 따로 끝나므로 각자 채우고 다시 그린다
-    const attention = { stats: null, system: null, closures: null };
+    const attention = { stats: null, system: null, closures: null, reports: null };
 
     function el(tag, text, className) {
         const node = document.createElement(tag);
@@ -254,12 +261,15 @@
         if (attention.closures) {
             items.push([`폐업 의심 식당 ${attention.closures}곳`, "#closures", "확인"]);
         }
+        if (attention.reports) {
+            items.push([`신고된 후기 ${attention.reports}건`, "#reports", "확인"]);
+        }
         const todo = $("#todo");
         if (items.length === 0) {
-            const loading = !attention.stats || !attention.system || attention.closures == null;
+            const loading = !attention.stats || !attention.system || attention.closures == null || attention.reports == null;
             const line = el("p");
             line.append(el("span", loading ? "확인하는 중입니다." : "처리할 일이 없습니다."),
-                el("span", loading ? "" : "500 오류 · DB 대기 · 데이트 프랜차이즈 · 폐업 의심 모두 0건", "clear"));
+                el("span", loading ? "" : "500 오류 · DB 대기 · 데이트 프랜차이즈 · 폐업 의심 · 신고된 후기 모두 0건", "clear"));
             todo.replaceChildren(line);
             return;
         }
@@ -461,9 +471,70 @@
         }
     }
 
+    function renderReports(reviews) {
+        renderTable($("#reports"), [["후기"], ["작성자"], ["사진"], ["신고"], ["처리"]],
+            reviews.map((r) => {
+                const photos = el("div", null, "links");
+                photos.append(...r.imageUrls.map((href, i) =>
+                    Object.assign(el("a", `사진 ${i + 1}`), { href, target: "_blank", rel: "noopener noreferrer" })));
+                const author = withSub(r.authorNickname, `회원 ${r.authorId}`);
+                if (r.authorProfileImageUrl) {
+                    author.append(Object.assign(el("a", "프로필 사진"),
+                        { href: r.authorProfileImageUrl, target: "_blank", rel: "noopener noreferrer" }));
+                }
+                const reasons = el("div");
+                reasons.append(...r.reports.map((reason) => el("div", reason)));
+                const actions = el("div", null, "actions");
+                const choices = [];
+                if (!r.hiddenAt || r.pendingCount) choices.push(["숨기기", "HIDE"]);
+                choices.push(r.hiddenAt ? ["다시 보이기", "RESTORE"] : ["문제 없음", "DISMISS"]);
+                choices.forEach(([label, action]) => {
+                    const button = Object.assign(el("button", label), { type: "button" });
+                    button.addEventListener("click", () => moderateReview(r, action, actions));
+                    actions.append(button);
+                });
+                return [withSub(r.content ?? "(본문 없음)", r.restaurantName + (r.hiddenAt ? " · 숨김" : "")), author,
+                    photos, reasons, actions];
+            }));
+        const pending = reviews.filter((r) => r.pendingCount).length;
+        $("#reportsBadge").textContent = pending;
+        $("#reportsBadge").hidden = pending === 0;
+        attention.reports = pending;
+        renderAttention();
+    }
+
+    async function loadReports() {
+        try {
+            const response = await fetch("/api/admin/reported-reviews");
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            renderReports(await response.json());
+            $("#reportsError").textContent = "";
+        } catch (error) {
+            $("#reportsError").textContent = `신고 목록을 불러오지 못했습니다: ${error.message}`;
+        }
+    }
+
+    async function moderateReview(review, action, actions) {
+        if (action !== "DISMISS" && !confirm(`${review.authorNickname}님의 후기를 ${action === "HIDE" ? "숨길까요" : "다시 보이게 할까요"}?`)) return;
+        const buttons = [...actions.children];
+        buttons.forEach((button) => button.disabled = true);
+        try {
+            const response = await fetch(`/api/admin/reviews/${review.reviewId}/moderation`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action })
+            });
+            // 404는 작성자가 그사이 지운 후기다. 목록을 다시 불러오면 사라진다
+            if (!response.ok && response.status !== 404) throw new Error(`HTTP ${response.status}`);
+            await loadReports();
+        } catch (error) {
+            buttons.forEach((button) => button.disabled = false);
+            $("#reportsError").textContent = `처리하지 못했습니다: ${error.message}`;
+        }
+    }
+
     async function load() {
         loadSystem();
         loadClosures();
+        loadReports();
         $("#error").textContent = "";
         try {
             const response = await fetch(`/api/admin/stats?days=${$("#days").value}`);

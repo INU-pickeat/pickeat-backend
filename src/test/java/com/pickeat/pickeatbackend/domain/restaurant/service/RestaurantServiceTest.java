@@ -44,7 +44,7 @@ class RestaurantServiceTest {
     void throwsWhenRestaurantNotFound() {
         when(restaurantRepository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> restaurantService.getRestaurant(1L))
+        assertThatThrownBy(() -> restaurantService.getRestaurant(1L, null))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -83,7 +83,7 @@ class RestaurantServiceTest {
                 .build();
         when(restaurantRepository.findById(1L)).thenReturn(Optional.of(restaurant));
 
-        RestaurantResponse response = restaurantService.getRestaurant(1L);
+        RestaurantResponse response = restaurantService.getRestaurant(1L, null);
 
         assertThat(response.name()).isEqualTo("테스트 식당");
         assertThat(response.foodCategory()).isEqualTo(FoodCategory.KOREAN);
@@ -95,9 +95,9 @@ class RestaurantServiceTest {
     void returnsOneLineReviewInRestaurantDetail() {
         Restaurant restaurant = Restaurant.builder().name("테스트 식당").latitude(37.58).longitude(127.0).build();
         when(restaurantRepository.findById(1L)).thenReturn(Optional.of(restaurant));
-        when(reviewSummaryService.getOneLineReviews(List.of(1L))).thenReturn(Map.of(1L, "양고기가 부드러워요"));
+        when(reviewSummaryService.getOneLineReviews(List.of(1L), null)).thenReturn(Map.of(1L, "양고기가 부드러워요"));
 
-        RestaurantResponse response = restaurantService.getRestaurant(1L);
+        RestaurantResponse response = restaurantService.getRestaurant(1L, null);
 
         assertThat(response.oneLineReview()).isEqualTo("양고기가 부드러워요");
     }
@@ -107,10 +107,10 @@ class RestaurantServiceTest {
     void fallsBackToCuratedIntroInRestaurantDetail() {
         Restaurant restaurant = Restaurant.builder().name("정돈").latitude(37.58).longitude(127.0).build();
         when(restaurantRepository.findById(1L)).thenReturn(Optional.of(restaurant));
-        when(reviewSummaryService.getOneLineReviews(List.of(1L))).thenReturn(Map.of());
+        when(reviewSummaryService.getOneLineReviews(List.of(1L), null)).thenReturn(Map.of());
         when(restaurantRepository.findCuratedOneLineIntro(1L)).thenReturn(Optional.of("바삭촉촉 정통 일식 돈까스"));
 
-        assertThat(restaurantService.getRestaurant(1L).oneLineReview()).isEqualTo("바삭촉촉 정통 일식 돈까스");
+        assertThat(restaurantService.getRestaurant(1L, null).oneLineReview()).isEqualTo("바삭촉촉 정통 일식 돈까스");
     }
 
     @Test
@@ -118,9 +118,9 @@ class RestaurantServiceTest {
     void prefersUserReviewOverCuratedIntro() {
         Restaurant restaurant = Restaurant.builder().name("영동설렁탕").latitude(37.58).longitude(127.0).build();
         when(restaurantRepository.findById(1L)).thenReturn(Optional.of(restaurant));
-        when(reviewSummaryService.getOneLineReviews(List.of(1L))).thenReturn(Map.of(1L, "국물이 진해요"));
+        when(reviewSummaryService.getOneLineReviews(List.of(1L), null)).thenReturn(Map.of(1L, "국물이 진해요"));
 
-        assertThat(restaurantService.getRestaurant(1L).oneLineReview()).isEqualTo("국물이 진해요");
+        assertThat(restaurantService.getRestaurant(1L, null).oneLineReview()).isEqualTo("국물이 진해요");
         org.mockito.Mockito.verify(restaurantRepository, org.mockito.Mockito.never()).findCuratedOneLineIntro(1L);
     }
 
@@ -140,17 +140,17 @@ class RestaurantServiceTest {
         when(restaurantRepository.findById(2L)).thenReturn(Optional.of(googleOnly));
         when(restaurantRepository.findById(3L)).thenReturn(Optional.of(noSource));
 
-        assertThat(restaurantService.getRestaurant(1L).imageUrls()).containsExactly(
+        assertThat(restaurantService.getRestaurant(1L, null).imageUrls()).containsExactly(
                 "/images/discovery/sinsa_01_main.jpg",
                 "/api/v1/restaurants/1/photo",
                 "/api/v1/restaurants/1/photo?index=1");
-        RestaurantResponse googleResponse = restaurantService.getRestaurant(2L);
+        RestaurantResponse googleResponse = restaurantService.getRestaurant(2L, null);
         assertThat(googleResponse.imageUrls()).containsExactly(
                 "/api/v1/restaurants/2/photo",
                 "/api/v1/restaurants/2/photo?index=1",
                 "/api/v1/restaurants/2/photo?index=2");
         assertThat(googleResponse.imageUrls().getFirst()).isEqualTo(googleResponse.representativeImageUrl());
-        assertThat(restaurantService.getRestaurant(3L).imageUrls()).isEmpty();
+        assertThat(restaurantService.getRestaurant(3L, null).imageUrls()).isEmpty();
     }
 
     private GooglePlaceResponse place(String primaryType, Double rating) {
@@ -460,6 +460,6 @@ class RestaurantServiceTest {
                 .name("테스트 식당").latitude(37.58).longitude(127.0).parkingAvailable(true).build();
         when(restaurantRepository.findById(1L)).thenReturn(Optional.of(restaurant));
 
-        assertThat(restaurantService.getRestaurant(1L).parkingAvailable()).isTrue();
+        assertThat(restaurantService.getRestaurant(1L, null).parkingAvailable()).isTrue();
     }
 }
