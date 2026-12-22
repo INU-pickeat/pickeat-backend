@@ -135,6 +135,7 @@ PostGIS가 설치되어 있어야 하며, CI에서는 별도의 PostGIS 서비�
 - 내 후기 목록 API (`GET /api/v1/me/reviews?period=week|month`) — Pick 시각(`selectedAt`) 기준 최근 7일·30일 후기를 최신 Pick 순으로 반환한다
 - 후기 이미지 업로드 URL API (`POST /api/v1/reviews/images/upload-urls`) — `images`에 `contentType`과 `contentLength`(장당 1~5,242,880바이트)를 1~5장 분량으로 보내면 크기를 서명한 S3 presigned PUT URL을 발급한다. 전환 기간에는 기존 `contentTypes` 배열만 보내도 크기 서명 없이 발급한다. 버킷이 설정되지 않은 환경에서는 `REVIEW_006`(503)
 - 공개 피드 API (`GET /api/v1/feed?cursor&size`) — 공개 후기만 최신순 커서 조회, 항목마다 좋아요 수와 내 좋아요 여부 포함
+- 후기 신고·작성자 차단 API (`POST /api/v1/reviews/{reviewId}/reports`, `POST`/`DELETE /api/v1/members/{memberId}/block`, `GET /api/v1/me/blocks`) — 신고하거나 차단한 사람에게는 바로 보이지 않고, 관리자가 숨기면 작성자 외 모두에게 보이지 않음
 - 후기 좋아요·취소 API (`POST`/`DELETE /api/v1/reviews/{reviewId}/likes`) — 공개 후기에만 가능
 - 좋아요 알림 API (`GET /api/v1/me/notifications`) — 내 후기에 다른 사람이 누른 좋아요를 최신순 50건까지 반환. 항목마다 `actorNickname`과 `"{닉네임}님이 회원님의 기록을 좋아해요"` 형태의 `message`를 담는다. 좋아요를 취소하면 알림도 사라진다
 - 식당 상세(`GET /api/v1/restaurants/{id}`)와 추천 결과 항목에 한줄평(`oneLineReview`) 포함 — 후기가 없으면 `"후기가 없습니다."`. 추천 결과 항목에는 `representativeImageUrl`도 포함(이미지가 없으면 `null`). 식당 상세와 추천 결과 항목에는 주차 가능 여부(`parkingAvailable`, 모르면 `null`)도 포함

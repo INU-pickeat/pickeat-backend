@@ -30,6 +30,7 @@ import com.pickeat.pickeatbackend.domain.review.entity.ReviewVisibility;
 import com.pickeat.pickeatbackend.domain.review.exception.ReviewErrorCode;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewFeedService;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewLikeService;
+import com.pickeat.pickeatbackend.domain.review.service.ReviewModerationService;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewService;
 import com.pickeat.pickeatbackend.domain.review.service.ReviewSummaryService;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
@@ -67,6 +68,7 @@ class ReviewApiContractTest {
     @Autowired JwtTokenProvider jwtTokenProvider;
     @MockitoBean ReviewService reviewService;
     @MockitoBean ReviewLikeService reviewLikeService;
+    @MockitoBean ReviewModerationService reviewModerationService;
     @MockitoBean ReviewFeedService reviewFeedService;
     @MockitoBean ReviewSummaryService reviewSummaryService;
 
@@ -81,7 +83,7 @@ class ReviewApiContractTest {
     void setUp() {
         authorizationHeader = "Bearer " + jwtTokenProvider.createAccessToken(MEMBER_ID);
         reviewResponse = new ReviewResponse(
-                REVIEW_ID, 30L, 10L, "테스트 식당", "양고기가 부드러워요", FoodCategory.JAPANESE,
+                REVIEW_ID, 30L, 10L, "테스트 식당", MEMBER_ID, "양고기가 부드러워요", FoodCategory.JAPANESE,
                 CompanionType.FAMILY, ReviewVisibility.PUBLIC, List.of(IMAGE_URL), KEYWORDS, SPEND, 0, false,
                 CREATED_AT, CREATED_AT);
     }
@@ -446,7 +448,7 @@ class ReviewApiContractTest {
     @DisplayName("공개 피드 API는 후기 목록과 다음 커서를 반환한다")
     void getsPublicFeed() throws Exception {
         FeedResponse response = new FeedResponse(List.of(new FeedResponse.Item(
-                REVIEW_ID, 10L, "테스트 식당", "작성자", null, "양고기가 부드러워요", FoodCategory.JAPANESE,
+                REVIEW_ID, 10L, "테스트 식당", 7L, "작성자", null, "양고기가 부드러워요", FoodCategory.JAPANESE,
                 CompanionType.FAMILY, List.of(IMAGE_URL), KEYWORDS, null, IMAGE_URL, 12, true, CREATED_AT)), 100L);
         when(reviewFeedService.getFeed(MEMBER_ID, 150L, 10)).thenReturn(response);
 
@@ -458,6 +460,7 @@ class ReviewApiContractTest {
                 .andExpect(jsonPath("$.items[0].reviewId").value(REVIEW_ID))
                 .andExpect(jsonPath("$.items[0].restaurantId").value(10))
                 .andExpect(jsonPath("$.items[0].restaurantName").value("테스트 식당"))
+                .andExpect(jsonPath("$.items[0].authorId").value(7))
                 .andExpect(jsonPath("$.items[0].authorNickname").value("작성자"))
                 .andExpect(jsonPath("$.items[0].content").value("양고기가 부드러워요"))
                 .andExpect(jsonPath("$.items[0].imageUrls[0]").value(IMAGE_URL))
@@ -536,14 +539,15 @@ class ReviewApiContractTest {
     @Test
     @DisplayName("식당별 후기 요약 API는 인증 없이 후기 수와 한줄평을 반환한다")
     void getsReviewSummaryWithoutAuthentication() throws Exception {
-        when(reviewSummaryService.getSummary(10L))
-                .thenReturn(new ReviewSummaryResponse(10L, 3, "양고기가 부드러워요", List.of(
+        when(reviewSummaryService.getSummary(10L, null))
+                .thenReturn(new ReviewSummaryResponse(10L, 3, "양고기가 부드러워요", REVIEW_ID, List.of(
                         new ReviewSummaryResponse.KeywordCount("TASTY", "음식이 맛있어요", 3))));
 
         mockMvc.perform(get("/api/v1/restaurants/{restaurantId}/review-summary", 10L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.restaurantId").value(10))
                 .andExpect(jsonPath("$.reviewCount").value(3))
+                .andExpect(jsonPath("$.oneLineReviewId").value(REVIEW_ID))
                 .andExpect(jsonPath("$.oneLineReview").value("양고기가 부드러워요"))
                 .andExpect(jsonPath("$.topKeywords[0].code").value("TASTY"))
                 .andExpect(jsonPath("$.topKeywords[0].label").value("음식이 맛있어요"))

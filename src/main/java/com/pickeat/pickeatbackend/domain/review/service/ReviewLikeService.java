@@ -33,11 +33,12 @@ public class ReviewLikeService {
         return new ReviewLikeResponse(reviewId, true, reviewLikeRepository.countByReviewId(reviewId));
     }
 
-    // 취소는 후기가 나중에 비공개로 바뀌었어도 허용한다. 누른 적이 없어도 같은 결과를 돌려준다.
+    // 취소는 후기가 나중에 비공개로 바뀌거나 숨겨졌어도 허용한다. 누른 적이 없으면 볼 수 있는 후기일 때만 같은 결과를 돌려준다.
     @Transactional
     public ReviewLikeResponse unlike(Long reviewId, Long memberId) {
-        findVisible(reviewId, memberId);
-        reviewLikeRepository.deleteByReviewAndMember(reviewId, memberId);
+        if (reviewLikeRepository.deleteByReviewAndMember(reviewId, memberId) == 0) {
+            findVisible(reviewId, memberId);
+        }
         return new ReviewLikeResponse(reviewId, false, reviewLikeRepository.countByReviewId(reviewId));
     }
 

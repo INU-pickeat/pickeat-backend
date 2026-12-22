@@ -52,14 +52,14 @@ class ReviewFeedServiceTest {
         Review newest = ReviewFixtures.review(103L, pick, ReviewVisibility.PUBLIC, "셋째", List.of("https://img/c.jpg"));
         Review middle = ReviewFixtures.review(102L, pick, ReviewVisibility.PUBLIC, "둘째", List.of());
         Review extra = ReviewFixtures.review(101L, pick, ReviewVisibility.PUBLIC, "첫째", List.of());
-        when(reviewRepository.findPublicFeed(any(Pageable.class))).thenReturn(List.of(newest, middle, extra));
+        when(reviewRepository.findPublicFeed(any(), any(Pageable.class))).thenReturn(List.of(newest, middle, extra));
         when(reviewLikeRepository.findLikeStats(VIEWER_ID, List.of(103L, 102L)))
                 .thenReturn(List.of(new ReviewLikeStats(103L, 5L, true)));
 
         FeedResponse response = reviewFeedService.getFeed(VIEWER_ID, null, 2);
 
         ArgumentCaptor<Pageable> limit = ArgumentCaptor.forClass(Pageable.class);
-        verify(reviewRepository).findPublicFeed(limit.capture());
+        verify(reviewRepository).findPublicFeed(any(), limit.capture());
         assertThat(limit.getValue().getPageSize()).isEqualTo(3);
         assertThat(response.items()).extracting(FeedResponse.Item::reviewId).containsExactly(103L, 102L);
         assertThat(response.nextCursor()).isEqualTo(102L);
@@ -81,7 +81,7 @@ class ReviewFeedServiceTest {
         String thumbnail = "https://img/reviews/1/thumbnails/old.jpg";
         ReflectionTestUtils.setField(withThumbnail, "thumbnailUrl", thumbnail);
         Review noImage = ReviewFixtures.review(102L, pick, ReviewVisibility.PUBLIC, "사진 없음", List.of());
-        when(reviewRepository.findPublicFeed(any(Pageable.class))).thenReturn(List.of(withImages, noImage, withThumbnail));
+        when(reviewRepository.findPublicFeed(any(), any(Pageable.class))).thenReturn(List.of(withImages, noImage, withThumbnail));
         when(reviewLikeRepository.findLikeStats(VIEWER_ID, List.of(103L, 102L, 32L))).thenReturn(List.of());
 
         FeedResponse response = reviewFeedService.getFeed(VIEWER_ID, null, 20);
@@ -95,7 +95,7 @@ class ReviewFeedServiceTest {
     @DisplayName("커서가 있으면 그보다 오래된 후기를 읽고, 더 없으면 다음 커서는 null이다")
     void returnsLastPageWithoutNextCursor() {
         Review last = ReviewFixtures.review(101L, pick, ReviewVisibility.PUBLIC, "첫째", List.of());
-        when(reviewRepository.findPublicFeedBefore(eq(102L), any(Pageable.class))).thenReturn(List.of(last));
+        when(reviewRepository.findPublicFeedBefore(any(), eq(102L), any(Pageable.class))).thenReturn(List.of(last));
         when(reviewLikeRepository.findLikeStats(VIEWER_ID, List.of(101L))).thenReturn(List.of());
 
         FeedResponse response = reviewFeedService.getFeed(VIEWER_ID, 102L, 2);
@@ -107,7 +107,7 @@ class ReviewFeedServiceTest {
     @Test
     @DisplayName("공개 후기가 없으면 빈 목록을 돌려주고 좋아요는 조회하지 않는다")
     void returnsEmptyFeed() {
-        when(reviewRepository.findPublicFeed(any(Pageable.class))).thenReturn(List.of());
+        when(reviewRepository.findPublicFeed(any(), any(Pageable.class))).thenReturn(List.of());
 
         FeedResponse response = reviewFeedService.getFeed(VIEWER_ID, null, 20);
 

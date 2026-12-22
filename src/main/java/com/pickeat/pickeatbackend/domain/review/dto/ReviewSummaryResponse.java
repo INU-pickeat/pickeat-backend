@@ -8,6 +8,8 @@ public record ReviewSummaryResponse(
         Long restaurantId,
         long reviewCount,
         String oneLineReview,
+        // 한줄평의 원본 후기. 신고할 때 쓴다. 후기가 없으면 null이다.
+        Long oneLineReviewId,
         // 많이 고른 키워드 상위 5개. 건수 내림차순, 같으면 enum 선언 순서다.
         List<KeywordCount> topKeywords
 ) {

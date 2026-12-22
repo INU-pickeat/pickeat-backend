@@ -1,5 +1,6 @@
 package com.pickeat.pickeatbackend.domain.discovery.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -43,7 +44,7 @@ class DiscoverySpotApiContractTest {
                         "/images/discovery/sinsa_01_main.jpg",
                         1
                 );
-        when(discoverySpotService.getDiscoverySpots()).thenReturn(new DiscoverySpotsResponse(List.of(
+        when(discoverySpotService.getDiscoverySpots(any())).thenReturn(new DiscoverySpotsResponse(List.of(
                 new DiscoverySpotsResponse.Spot("SINSA", "신사", 1, List.of(restaurant))
         )));
 

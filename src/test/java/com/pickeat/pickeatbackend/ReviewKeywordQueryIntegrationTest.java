@@ -47,7 +47,7 @@ class ReviewKeywordQueryIntegrationTest {
         insertKeywords(latestWithoutContent, "TASTY", "GOOD_VALUE");
         insertKeywords(privateReview, "CLEAN", "GOOD_VALUE", "DOG_FRIENDLY");
 
-        ReviewSummaryResponse summary = reviewSummaryService.getSummary(restaurantId);
+        ReviewSummaryResponse summary = reviewSummaryService.getSummary(restaurantId, null);
 
         assertThat(summary.reviewCount()).isEqualTo(2);
         assertThat(summary.oneLineReview()).isEqualTo("국물이 진해요");
@@ -64,7 +64,7 @@ class ReviewKeywordQueryIntegrationTest {
         Long restaurantId = insertRestaurant();
         insertReview(memberId, restaurantId, "PUBLIC", null);
 
-        assertThat(reviewSummaryService.getOneLineReviews(List.of(restaurantId))).isEmpty();
+        assertThat(reviewSummaryService.getOneLineReviews(List.of(restaurantId), null)).isEmpty();
     }
 
     @Test

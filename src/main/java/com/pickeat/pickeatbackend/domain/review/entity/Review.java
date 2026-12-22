@@ -84,6 +84,10 @@ public class Review {
     @Column(nullable = false, length = 20)
     private ReviewVisibility visibility;
 
+    // 관리자가 숨긴 시각. 작성자의 수정과 겹쳐 숨김이 풀리지 않도록 ReviewModerationService가 SQL로만 바꾼다.
+    @Column(insertable = false, updatable = false)
+    private Instant hiddenAt;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -144,8 +148,9 @@ public class Review {
         }
     }
 
+    // 다른 사람이 볼 수 있는 후기인지. 관리자가 숨긴 후기는 작성자가 공개로 두었어도 아니다.
     public boolean isPublic() {
-        return visibility == ReviewVisibility.PUBLIC;
+        return visibility == ReviewVisibility.PUBLIC && hiddenAt == null;
     }
 
     public boolean isWrittenBy(Long memberId) {

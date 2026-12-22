@@ -34,8 +34,11 @@ public class RestaurantController {
     private final RestaurantReportService restaurantReportService;
 
     @GetMapping("/{restaurantId}")
-    public ResponseEntity<RestaurantResponse> getRestaurant(@PathVariable Long restaurantId) {
-        return ResponseEntity.ok(restaurantService.getRestaurant(restaurantId));
+    public ResponseEntity<RestaurantResponse> getRestaurant(
+            @PathVariable Long restaurantId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        return ResponseEntity.ok(restaurantService.getRestaurant(restaurantId, memberId));
     }
 
     // <img src>로 바로 쓸 수 있게 Google 사진 주소로 리다이렉트한다. 브라우저도 30분간 다시 묻지 않는다.
