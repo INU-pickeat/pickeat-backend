@@ -13,3 +13,6 @@ admin:
 
 restaurant-status-refresh:
   enabled: false
+
+licence-closure-check:
+  enabled: false

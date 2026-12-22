@@ -86,6 +86,10 @@
         .bar { height: 6px; background: var(--accent); border-radius: 3px; min-width: 2px; }
         .tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
         code { font-size: 12px; word-break: break-all; }
+        .sub { display: block; color: var(--muted); font-size: 13px; }
+        .links, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .scroll { overflow-x: auto; }
+        .nowrap { white-space: nowrap; }
 
         @media (max-width: 860px) {
             .layout { grid-template-columns: 1fr; }
@@ -112,6 +116,7 @@
             <a href="#overview">개요</a>
             <a href="#users">사용자</a>
             <a href="#recommend">추천 품질</a>
+            <a href="#closures">폐업 의심 <span class="badge" id="closuresBadge" hidden></span></a>
             <a href="#system">운영 상태</a>
             <a href="#errors">서버 오류 <span class="badge" id="errorsBadge" hidden></span></a>
         </div>
@@ -175,6 +180,12 @@
             </div>
         </section>
 
+        <section class="view" id="view-closures" data-title="폐업 의심" hidden>
+            <p class="muted">인허가 데이터에서 같은 주소·이름이 폐업으로 나온 서울 식당입니다. 이름이나 주소 표기가 달라 틀릴 수 있으니 지도에서 확인한 뒤 눌러 주세요. 카페·패스트푸드는 휴게음식점으로 다시 허가받아 영업 중일 수 있습니다. "폐업 확인"은 추천에서 빼고, "영업 중"은 목록에서만 지웁니다.</p>
+            <p id="closuresError" role="alert"></p>
+            <div class="panel scroll"><table id="closures"></table></div>
+        </section>
+
         <section class="view" id="view-system" data-title="운영 상태" hidden>
             <p class="muted" id="systemNote"></p>
             <dl class="panel metrics" id="systemCards"></dl>
@@ -210,8 +221,8 @@
         return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`;
     };
 
-    // 개요 "처리할 일"에 쓰는 값. 두 요청이 따로 끝나므로 각자 채우고 다시 그린다
-    const attention = { stats: null, system: null };
+    // 개요 "처리할 일"에 쓰는 값. 요청이 따로 끝나므로 각자 채우고 다시 그린다
+    const attention = { stats: null, system: null, closures: null };
 
     function el(tag, text, className) {
         const node = document.createElement(tag);
@@ -240,12 +251,15 @@
         if (attention.stats && attention.stats.dateShownFranchise) {
             items.push([`데이트 추천에 프랜차이즈 노출 ${attention.stats.dateShownFranchise}건`, "#recommend", "보기"]);
         }
+        if (attention.closures) {
+            items.push([`폐업 의심 식당 ${attention.closures}곳`, "#closures", "확인"]);
+        }
         const todo = $("#todo");
         if (items.length === 0) {
-            const loading = !attention.stats || !attention.system;
+            const loading = !attention.stats || !attention.system || attention.closures == null;
             const line = el("p");
             line.append(el("span", loading ? "확인하는 중입니다." : "처리할 일이 없습니다."),
-                el("span", loading ? "" : "500 오류 · DB 대기 · 데이트 프랜차이즈 모두 0건", "clear"));
+                el("span", loading ? "" : "500 오류 · DB 대기 · 데이트 프랜차이즈 · 폐업 의심 모두 0건", "clear"));
             todo.replaceChildren(line);
             return;
         }
@@ -384,8 +398,72 @@
         }
     }
 
+    function mapLinks(candidate) {
+        // Google 이름은 "한글 | English"처럼 오므로 앞부분과 구 이름으로 찾는다
+        const district = (candidate.address ?? "").match(/[가-힣]+구(?=\s|$)/)?.[0] ?? "서울";
+        const query = encodeURIComponent(`${candidate.name.split("|")[0].trim()} ${district}`);
+        const box = el("div", null, "links");
+        box.append(...[["네이버", `https://map.naver.com/p/search/${query}`], ["카카오", `https://map.kakao.com/?q=${query}`],
+            ["Google", `https://www.google.com/maps/search/?api=1&query=${query}`]].map(([label, href]) =>
+            Object.assign(el("a", label), { href, target: "_blank", rel: "noopener noreferrer" })));
+        return box;
+    }
+
+    function withSub(text, sub) {
+        const box = el("div", text);
+        box.append(el("span", sub, "sub"));
+        return box;
+    }
+
+    function renderClosures(candidates) {
+        renderTable($("#closures"), [["식당"], ["인허가"], ["폐업일"], ["같은 이름으로 영업 중"], ["지도"], ["판정"]],
+            candidates.map((c) => {
+                const actions = el("div", null, "actions");
+                [["폐업 확인", true], ["영업 중", false]].forEach(([label, closed]) => {
+                    const button = Object.assign(el("button", label), { type: "button" });
+                    button.addEventListener("click", () => reviewClosure(c, closed, actions));
+                    actions.append(button);
+                });
+                return [withSub(c.name, c.address), withSub(c.licenceName, c.licenceAddress), el("span", c.closedOn ?? "-", "nowrap"),
+                    c.openElsewhereAddress ?? "없음", mapLinks(c), actions];
+            }));
+        $("#closuresBadge").textContent = candidates.length;
+        $("#closuresBadge").hidden = candidates.length === 0;
+        attention.closures = candidates.length;
+        renderAttention();
+    }
+
+    async function loadClosures() {
+        try {
+            const response = await fetch("/api/admin/closure-candidates");
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            renderClosures(await response.json());
+            $("#closuresError").textContent = "";
+        } catch (error) {
+            $("#closuresError").textContent = `폐업 의심 목록을 불러오지 못했습니다: ${error.message}`;
+        }
+    }
+
+    async function reviewClosure(candidate, closed, actions) {
+        if (closed && !confirm(`"${candidate.name}"을(를) 추천에서 뺄까요?`)) return;
+        const buttons = [...actions.children];
+        buttons.forEach((button) => button.disabled = true);
+        try {
+            const response = await fetch(`/api/admin/closure-candidates/${candidate.id}/review`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ closed })
+            });
+            // 404는 다른 창에서 이미 처리한 항목이다. 목록을 다시 불러오면 사라진다
+            if (!response.ok && response.status !== 404) throw new Error(`HTTP ${response.status}`);
+            await loadClosures();
+        } catch (error) {
+            buttons.forEach((button) => button.disabled = false);
+            $("#closuresError").textContent = `처리하지 못했습니다: ${error.message}`;
+        }
+    }
+
     async function load() {
         loadSystem();
+        loadClosures();
         $("#error").textContent = "";
         try {
             const response = await fetch(`/api/admin/stats?days=${$("#days").value}`);

@@ -274,8 +274,7 @@ public class Restaurant {
     public void updateGoogleBusinessStatus(String businessStatus) {
         Instant now = Instant.now();
         externalDataRefreshedAt = now;
-        if (excludedAt != null && !GOOGLE_CLOSED_PERMANENTLY.equals(excludedReason)
-                && !GOOGLE_NOT_FOUND.equals(excludedReason)) {
+        if (excludedByOperator()) {
             return;
         }
         String reason = switch (businessStatus) {
@@ -290,6 +289,20 @@ public class Restaurant {
             excludedAt = reason == null ? null : now;
             excludedReason = reason;
         }
+    }
+
+    // 운영자 판정은 Google 자동 사유보다 우선한다. 이미 운영자가 뺀 식당의 사유는 유지한다.
+    public void excludeByOperator(String reason) {
+        if (excludedByOperator()) {
+            return;
+        }
+        excludedAt = Instant.now();
+        excludedReason = reason;
+    }
+
+    private boolean excludedByOperator() {
+        return excludedAt != null && !GOOGLE_CLOSED_PERMANENTLY.equals(excludedReason)
+                && !GOOGLE_NOT_FOUND.equals(excludedReason);
     }
 
     @PrePersist
