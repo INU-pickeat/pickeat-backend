@@ -401,6 +401,42 @@ class RestaurantServiceTest {
     }
 
     @Test
+    @DisplayName("CURATED 식당은 운영자가 넣은 값을 유지하고 시드에 없는 가격대·구조화 영업시간만 Google로 채운다")
+    void keepsCuratedValuesAndFillsOnlyMissingOnesFromGoogle() {
+        when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Restaurant curated = Restaurant.builder()
+                .dataProvider(DataProvider.CURATED)
+                .googlePlaceId("place-1").name("운영자 식당명").foodCategory(FoodCategory.WESTERN)
+                .address("운영자 주소").latitude(37.1).longitude(127.1)
+                .externalRating(new BigDecimal("4.3")).externalRatingCount(88)
+                .build();
+        when(restaurantRepository.findByGooglePlaceId("place-1")).thenReturn(Optional.of(curated));
+
+        // 이름에 치킨이 있어 GOOGLE 식당이라면 한식·주점으로 바뀐다.
+        restaurantService.upsertFromGoogle(new GooglePlaceResponse(
+                "place-1", new GooglePlaceResponse.DisplayName("구글 치킨", "ko"), "구글 주소",
+                new GooglePlaceResponse.Location(37.5, 127.0), 2.0, 999, "uri", List.of(), "korean_restaurant",
+                List.of(), new GooglePlaceResponse.PriceRange(
+                        new GooglePlaceResponse.Money("KRW", "10000", null),
+                        new GooglePlaceResponse.Money("KRW", "20000", null)),
+                null, null, null, null,
+                new GooglePlaceResponse.OpeningHours(List.of(new GooglePlaceResponse.Period(
+                        new GooglePlaceResponse.Point(1, 11, 0), new GooglePlaceResponse.Point(1, 21, 0))), List.of()),
+                null));
+
+        assertThat(curated.getName()).isEqualTo("운영자 식당명");
+        assertThat(curated.getFoodCategory()).isEqualTo(FoodCategory.WESTERN);
+        assertThat(curated.getSecondaryFoodCategory()).isNull();
+        assertThat(curated.getAddress()).isEqualTo("운영자 주소");
+        assertThat(curated.getLatitude()).isEqualTo(37.1);
+        assertThat(curated.getLongitude()).isEqualTo(127.1);
+        assertThat(curated.getExternalRating()).isEqualByComparingTo("4.3");
+        assertThat(curated.getExternalRatingCount()).isEqualTo(88);
+        assertThat(curated.getPriceRangeStart()).isEqualByComparingTo("10000");
+        assertThat(curated.getOpeningWeekMinutes()).isNotEmpty();
+    }
+
+    @Test
     @DisplayName("CURATED 식당의 주차 가능 여부는 Google 값으로 덮어쓰지 않는다")
     void doesNotOverwriteCuratedParkingAvailable() {
         when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(invocation -> invocation.getArgument(0));

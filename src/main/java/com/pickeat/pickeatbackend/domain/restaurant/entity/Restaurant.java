@@ -184,8 +184,11 @@ public class Restaurant {
         this.parkingAvailable = parkingAvailable;
     }
 
-    // 큐레이션 적합도 필드(suitableFor*)는 내부 편집 값이라 Google 갱신으로 덮어쓰지 않는다.
+    // CURATED 식당은 운영자가 정한 카테고리를 유지한다.
     public void updateSecondaryFoodCategory(FoodCategory secondaryFoodCategory) {
+        if (dataProvider == DataProvider.CURATED) {
+            return;
+        }
         this.secondaryFoodCategory = secondaryFoodCategory == this.foodCategory ? null : secondaryFoodCategory;
     }
 
@@ -195,6 +198,8 @@ public class Restaurant {
                 || (secondaryFoodCategory != null && categories.contains(secondaryFoodCategory));
     }
 
+    // CURATED 식당은 운영자가 넣은 이름·카테고리·주소·좌표·평점을 덮어쓰지 않는다. 시드에 없는 가격대는 Google 값을 쓴다.
+    // 적합도 필드(suitableFor*)는 내부 편집 값이 우선이라 출처와 관계없이 비어 있을 때만 채운다.
     public void updateFromGoogle(
             String name,
             FoodCategory foodCategory,
@@ -211,13 +216,15 @@ public class Restaurant {
             Boolean googleSuitableForGroup,
             Boolean googleSuitableForDogs
     ) {
-        this.name = Objects.requireNonNull(name, "식당명은 필수입니다.");
-        this.foodCategory = foodCategory;
-        this.address = address;
-        this.latitude = Objects.requireNonNull(latitude, "위도는 필수입니다.");
-        this.longitude = Objects.requireNonNull(longitude, "경도는 필수입니다.");
-        this.externalRating = externalRating;
-        this.externalRatingCount = externalRatingCount;
+        if (dataProvider != DataProvider.CURATED) {
+            this.name = Objects.requireNonNull(name, "식당명은 필수입니다.");
+            this.foodCategory = foodCategory;
+            this.address = address;
+            this.latitude = Objects.requireNonNull(latitude, "위도는 필수입니다.");
+            this.longitude = Objects.requireNonNull(longitude, "경도는 필수입니다.");
+            this.externalRating = externalRating;
+            this.externalRatingCount = externalRatingCount;
+        }
         this.priceRangeStart = priceRangeStart;
         this.priceRangeEnd = priceRangeEnd;
         this.priceCurrencyCode = priceCurrencyCode;
@@ -258,6 +265,7 @@ public class Restaurant {
         this.parkingAvailable = parkingAvailable;
     }
 
+    // 추천의 영업시간 필터용 값이다. 시드에는 없고 Google에서만 받으므로 CURATED 식당도 갱신한다.
     public void updateOpeningHours(int[] openingWeekMinutes) {
         this.openingWeekMinutes = openingWeekMinutes;
     }
