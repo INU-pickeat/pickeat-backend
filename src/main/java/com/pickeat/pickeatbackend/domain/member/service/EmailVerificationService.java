@@ -17,6 +17,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +30,7 @@ public class EmailVerificationService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender mailSender;
+    private final TransactionTemplate transactionTemplate;
 
     @Value("${email-verification.from}")
     private String from;
@@ -42,7 +44,6 @@ public class EmailVerificationService {
     @Value("${email-verification.resend-cooldown-ms}")
     private long resendCooldownMs;
 
-    @Transactional
     public void sendCode(String email) {
         if (memberRepository.existsByEmail(email)) {
             throw new BusinessException(MemberErrorCode.DUPLICATE_EMAIL);
@@ -51,7 +52,6 @@ public class EmailVerificationService {
                 "Pick Eat 이메일 인증번호는 %s입니다. 10분 안에 입력해 주세요.");
     }
 
-    @Transactional
     public void sendPasswordResetCode(String email) {
         if (!memberRepository.existsByEmail(email)) {
             throw new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND);
@@ -60,26 +60,11 @@ public class EmailVerificationService {
                 "Pick Eat 비밀번호 재설정 인증번호는 %s입니다. 10분 안에 입력해 주세요.");
     }
 
+    // 메일 서버 응답을 기다리는 동안 DB 커넥션과 행 잠금을 잡지 않도록 인증번호를 먼저 커밋하고 발송한다.
     private void issueCode(String email, EmailVerificationPurpose purpose, String subject, String textFormat) {
-        EmailVerification verification = verificationRepository.findByEmailForUpdate(email).orElse(null);
-        Instant now = Instant.now();
-        if (verification != null && verification.getSentAt().plusMillis(resendCooldownMs).isAfter(now)) {
-            throw new BusinessException(MemberErrorCode.EMAIL_VERIFICATION_TOO_FREQUENT);
-        }
-
         String code = "%06d".formatted(RANDOM.nextInt(1_000_000));
-        if (verification == null) {
-            verification = EmailVerification.builder()
-                    .email(email)
-                    .purpose(purpose)
-                    .codeHash(passwordEncoder.encode(code))
-                    .sentAt(now)
-                    .expiresAt(now.plusMillis(codeValidityMs))
-                    .build();
-        } else {
-            verification.replaceCode(passwordEncoder.encode(code), purpose, now, now.plusMillis(codeValidityMs));
-        }
-        verificationRepository.saveAndFlush(verification);
+        String codeHash = passwordEncoder.encode(code);
+        transactionTemplate.executeWithoutResult(status -> saveCode(email, purpose, codeHash));
 
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
@@ -89,8 +74,22 @@ public class EmailVerificationService {
         try {
             mailSender.send(message);
         } catch (MailException exception) {
+            // 받지 못한 번호 때문에 재발송 제한(1분)에 걸리지 않게 지운다.
+            transactionTemplate.executeWithoutResult(
+                    status -> verificationRepository.deleteUnverifiedCode(email, codeHash));
             throw new BusinessException(MemberErrorCode.EMAIL_DELIVERY_FAILED);
         }
+    }
+
+    private void saveCode(String email, EmailVerificationPurpose purpose, String codeHash) {
+        // 처음 요청하는 이메일도 잠글 행이 있어야 동시 요청 중 하나만 재발송 제한을 통과한다.
+        verificationRepository.insertIfAbsent(email);
+        EmailVerification verification = verificationRepository.findByEmailForUpdate(email).orElseThrow();
+        Instant now = Instant.now();
+        if (verification.getSentAt().plusMillis(resendCooldownMs).isAfter(now)) {
+            throw new BusinessException(MemberErrorCode.EMAIL_VERIFICATION_TOO_FREQUENT);
+        }
+        verification.replaceCode(codeHash, purpose, now, now.plusMillis(codeValidityMs));
     }
 
     @Transactional(noRollbackFor = BusinessException.class)

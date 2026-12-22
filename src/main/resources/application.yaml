@@ -21,6 +21,10 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+      # 기본값은 무한 대기라 메일 서버가 응답하지 않으면 요청 스레드가 계속 묶인다.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 email-verification:
   from: ${MAIL_FROM:cki08543@gmail.com}

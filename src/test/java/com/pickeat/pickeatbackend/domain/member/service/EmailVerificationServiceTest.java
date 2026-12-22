@@ -2,13 +2,17 @@ package com.pickeat.pickeatbackend.domain.member.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.pickeat.pickeatbackend.domain.member.dto.EmailVerificationConfirmResponse;
 import com.pickeat.pickeatbackend.domain.member.entity.EmailVerification;
 import com.pickeat.pickeatbackend.domain.member.entity.EmailVerificationPurpose;
+import com.pickeat.pickeatbackend.domain.member.exception.MemberErrorCode;
 import com.pickeat.pickeatbackend.domain.member.repository.EmailVerificationRepository;
 import com.pickeat.pickeatbackend.domain.member.repository.MemberRepository;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
@@ -21,10 +25,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class EmailVerificationServiceTest {
@@ -39,16 +46,24 @@ class EmailVerificationServiceTest {
     @BeforeEach
     void setUp() {
         service = new EmailVerificationService(
-                verificationRepository, memberRepository, passwordEncoder, mailSender);
+                verificationRepository, memberRepository, passwordEncoder, mailSender,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
         ReflectionTestUtils.setField(service, "from", "cki08543@gmail.com");
         ReflectionTestUtils.setField(service, "codeValidityMs", 600_000L);
         ReflectionTestUtils.setField(service, "signupValidityMs", 1_800_000L);
         ReflectionTestUtils.setField(service, "resendCooldownMs", 60_000L);
     }
 
+    private void stubEmptyRow() {
+        when(verificationRepository.findByEmailForUpdate("test@pickeat.com")).thenReturn(Optional.of(
+                EmailVerification.builder().email("test@pickeat.com").codeHash("")
+                        .sentAt(Instant.EPOCH).expiresAt(Instant.EPOCH).build()));
+    }
+
     @Test
     @DisplayName("6자리 인증번호를 암호화해 저장하고 메일로 보낸다")
     void sendsHashedVerificationCode() {
+        stubEmptyRow();
         when(passwordEncoder.encode(anyString())).thenReturn("encoded-code");
 
         service.sendCode("test@pickeat.com");
@@ -62,6 +77,19 @@ class EmailVerificationServiceTest {
         assertThat(messageCaptor.getValue().getFrom()).isEqualTo("cki08543@gmail.com");
         assertThat(messageCaptor.getValue().getTo()).containsExactly("test@pickeat.com");
         assertThat(messageCaptor.getValue().getText()).contains(codeCaptor.getValue());
+    }
+
+    @Test
+    @DisplayName("메일 발송에 실패하면 저장한 인증번호를 지우고 발송 실패를 알린다")
+    void deletesSavedCodeWhenDeliveryFails() {
+        stubEmptyRow();
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded-code");
+        doThrow(new MailSendException("timeout")).when(mailSender).send(any(SimpleMailMessage.class));
+
+        assertThatThrownBy(() -> service.sendCode("test@pickeat.com"))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getErrorCode()).isEqualTo(MemberErrorCode.EMAIL_DELIVERY_FAILED));
+        verify(verificationRepository).deleteUnverifiedCode("test@pickeat.com", "encoded-code");
     }
 
     @Test
@@ -92,6 +120,7 @@ class EmailVerificationServiceTest {
         assertThatThrownBy(() -> service.sendPasswordResetCode("none@pickeat.com"))
                 .isInstanceOf(BusinessException.class);
 
+        stubEmptyRow();
         when(memberRepository.existsByEmail("test@pickeat.com")).thenReturn(true);
         when(passwordEncoder.encode(anyString())).thenReturn("encoded-code");
         service.sendPasswordResetCode("test@pickeat.com");

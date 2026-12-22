@@ -1,6 +1,9 @@
 package com.pickeat.pickeatbackend.domain.member.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.pickeat.pickeatbackend.domain.member.entity.Member;
 import com.pickeat.pickeatbackend.domain.member.repository.MemberRepository;
+import com.zaxxer.hikari.HikariDataSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -16,7 +20,10 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -48,6 +56,7 @@ class EmailVerificationFlowIntegrationTest {
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired MemberRepository memberRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired DataSource dataSource;
     @MockitoBean JavaMailSender mailSender;
 
     private final String email = "verification-" + UUID.randomUUID() + "@pickeat.com";
@@ -152,6 +161,90 @@ class EmailVerificationFlowIntegrationTest {
             assertThat(jdbcTemplate.queryForObject(
                     "SELECT failed_attempts FROM email_verifications WHERE email = ?", Integer.class, email))
                     .isEqualTo(5);
+        } finally {
+            jdbcTemplate.update("DELETE FROM email_verifications WHERE email = ?", email);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("메일 서버 응답을 기다리는 동안 DB 커넥션을 잡지 않고, 발송에 실패하면 바로 다시 보낼 수 있다")
+    void releasesConnectionWhileSendingAndAllowsImmediateRetryAfterFailure() throws Exception {
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+        AtomicInteger activeDuringSend = new AtomicInteger(-1);
+        doAnswer(invocation -> {
+            activeDuringSend.set(pool.getHikariPoolMXBean().getActiveConnections());
+            throw new MailSendException("timeout");
+        }).doNothing().when(mailSender).send(any(SimpleMailMessage.class));
+        String body = """
+                {"email":"%s"}
+                """.formatted(email);
+        try {
+            postJson("/email-verifications", body)
+                    .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("MEMBER_009"));
+            assertThat(activeDuringSend).hasValue(0);
+
+            postJson("/email-verifications", body).andExpect(status().isNoContent());
+            postJson("/email-verifications", body)
+                    .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("MEMBER_008"));
+        } finally {
+            jdbcTemplate.update("DELETE FROM email_verifications WHERE email = ?", email);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("처음 요청하는 이메일로 동시에 요청해도 메일은 한 통만 나가고 나머지는 재발송 제한에 걸린다")
+    void sendsOneMailAcrossConcurrentFirstRequests() throws Exception {
+        try {
+            assertThat(runTogether(() -> postJson("/email-verifications", """
+                    {"email":"%s"}
+                    """.formatted(email)).andReturn().getResponse().getStatus()))
+                    .containsExactlyInAnyOrder(204, 429);
+            verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
+        } finally {
+            jdbcTemplate.update("DELETE FROM email_verifications WHERE email = ?", email);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("메일은 도착했지만 발송 오류로 끝난 사이에 확인을 마친 인증은 지우지 않는다")
+    void keepsVerificationConfirmedBeforeDeliveryErrorReturns() throws Exception {
+        AtomicReference<String> token = new AtomicReference<>();
+        doAnswer(invocation -> {
+            var code = EMAIL_CODE.matcher(invocation.<SimpleMailMessage>getArgument(0).getText());
+            assertThat(code.find()).isTrue();
+            token.set(confirmedToken(code.group()));
+            throw new MailSendException("response lost");
+        }).when(mailSender).send(any(SimpleMailMessage.class));
+        try {
+            postJson("/email-verifications", """
+                    {"email":"%s"}
+                    """.formatted(email)).andExpect(status().isServiceUnavailable());
+
+            signUp(token.get()).andExpect(status().isCreated());
+        } finally {
+            jdbcTemplate.update("DELETE FROM email_verifications WHERE email = ?", email);
+            jdbcTemplate.update("DELETE FROM members WHERE email = ?", email);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("재발송을 동시에 요청하면 메일은 한 통만 나가고 나머지는 재발송 제한에 걸린다")
+    void sendsOneMailAcrossConcurrentResends() throws Exception {
+        try {
+            sendCode("/email-verifications");
+            jdbcTemplate.update("""
+                    UPDATE email_verifications SET sent_at = CURRENT_TIMESTAMP - INTERVAL '2 minutes' WHERE email = ?
+                    """, email);
+
+            assertThat(runTogether(() -> postJson("/email-verifications", """
+                    {"email":"%s"}
+                    """.formatted(email)).andReturn().getResponse().getStatus()))
+                    .containsExactlyInAnyOrder(204, 429);
+            verify(mailSender, times(2)).send(any(SimpleMailMessage.class));
         } finally {
             jdbcTemplate.update("DELETE FROM email_verifications WHERE email = ?", email);
         }
