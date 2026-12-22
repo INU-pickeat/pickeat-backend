@@ -13,15 +13,18 @@ import com.pickeat.pickeatbackend.domain.member.dto.RefreshTokenRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.SignUpRequest;
 import com.pickeat.pickeatbackend.domain.member.dto.SignUpResponse;
 import com.pickeat.pickeatbackend.domain.member.dto.UpdateProfileRequest;
+import com.pickeat.pickeatbackend.domain.member.dto.WithdrawRequest;
 import com.pickeat.pickeatbackend.domain.member.service.AuthTokenService;
 import com.pickeat.pickeatbackend.domain.member.service.EmailVerificationService;
 import com.pickeat.pickeatbackend.domain.member.service.MemberService;
+import com.pickeat.pickeatbackend.domain.member.service.MemberWithdrawalService;
 import com.pickeat.pickeatbackend.domain.member.service.ProfileImageService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemberController {
 
     private final MemberService memberService;
+    private final MemberWithdrawalService memberWithdrawalService;
     private final AuthTokenService authTokenService;
     private final EmailVerificationService emailVerificationService;
     private final ProfileImageService profileImageService;
@@ -103,6 +107,16 @@ public class MemberController {
             @Valid @RequestBody UpdateProfileRequest request
     ) {
         return ResponseEntity.ok(memberService.updateProfile(memberId, request));
+    }
+
+    /** 회원 탈퇴. 공개 후기와 사진까지 모두 지우며 되돌릴 수 없다. */
+    @DeleteMapping("/me")
+    public ResponseEntity<Void> withdraw(
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody WithdrawRequest request
+    ) {
+        memberWithdrawalService.withdraw(memberId, request.password());
+        return ResponseEntity.noContent().build();
     }
 
     // 프로필 이미지 업로드 URL 발급. uploadUrl로 PUT 업로드한 뒤 imageUrl을 PATCH /me의 profileImageUrl로 보낸다.

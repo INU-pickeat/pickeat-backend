@@ -2,16 +2,30 @@ package com.pickeat.pickeatbackend.domain.review.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.pickeat.pickeatbackend.domain.review.exception.ReviewErrorCode;
 import com.pickeat.pickeatbackend.global.exception.BusinessException;
 import java.net.URI;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.S3Error;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 class S3ReviewImageStorageTest {
@@ -88,5 +102,38 @@ class S3ReviewImageStorageTest {
 
         assertThat(storage.isUploadedBy(
                 7L, "https://pickeat-reviews.s3.ap-northeast-2.amazonaws.com/reviews/7/a.png")).isTrue();
+    }
+
+    @Test
+    @DisplayName("회원의 후기·프로필 경로를 다음 쪽까지 모두 지우고 일부라도 실패하면 알린다")
+    void deletesEveryObjectOfMember() {
+        S3ReviewImageStorage storage = new S3ReviewImageStorage("pickeat-test", "ap-northeast-2", "");
+        S3Client client = mock(S3Client.class, Answers.CALLS_REAL_METHODS);
+        ReflectionTestUtils.setField(storage, "client", client);
+        doReturn(page("reviews/7/a.jpg", "next"), page("reviews/7/thumbnails/a.jpg", null), page("profiles/7/p.png", null))
+                .when(client).listObjectsV2(any(ListObjectsV2Request.class));
+        doReturn(DeleteObjectsResponse.builder().build()).when(client).deleteObjects(any(DeleteObjectsRequest.class));
+
+        storage.deleteAll(7L);
+
+        ArgumentCaptor<ListObjectsV2Request> lists = ArgumentCaptor.forClass(ListObjectsV2Request.class);
+        verify(client, times(3)).listObjectsV2(lists.capture());
+        assertThat(lists.getAllValues()).extracting(ListObjectsV2Request::prefix)
+                .containsExactly("reviews/7/", "reviews/7/", "profiles/7/");
+        assertThat(lists.getAllValues().get(1).continuationToken()).isEqualTo("next");
+        ArgumentCaptor<DeleteObjectsRequest> deletes = ArgumentCaptor.forClass(DeleteObjectsRequest.class);
+        verify(client, times(3)).deleteObjects(deletes.capture());
+        assertThat(deletes.getAllValues()).extracting(request -> request.delete().objects().getFirst().key())
+                .containsExactly("reviews/7/a.jpg", "reviews/7/thumbnails/a.jpg", "profiles/7/p.png");
+
+        doReturn(page("reviews/7/a.jpg", null)).when(client).listObjectsV2(any(ListObjectsV2Request.class));
+        doReturn(DeleteObjectsResponse.builder().errors(S3Error.builder().key("reviews/7/a.jpg").build()).build())
+                .when(client).deleteObjects(any(DeleteObjectsRequest.class));
+        assertThatThrownBy(() -> storage.deleteAll(7L)).isInstanceOf(IllegalStateException.class);
+    }
+
+    private static ListObjectsV2Response page(String key, String nextToken) {
+        return ListObjectsV2Response.builder()
+                .contents(S3Object.builder().key(key).build()).nextContinuationToken(nextToken).build();
     }
 }
