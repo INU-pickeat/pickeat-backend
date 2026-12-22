@@ -89,6 +89,7 @@
         .sub { display: block; color: var(--muted); font-size: 13px; }
         .links, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
         .scroll { overflow-x: auto; }
+        .nowrap { white-space: nowrap; }
 
         @media (max-width: 860px) {
             .layout { grid-template-columns: 1fr; }
@@ -399,7 +400,7 @@
 
     function mapLinks(candidate) {
         // Google 이름은 "한글 | English"처럼 오므로 앞부분과 구 이름으로 찾는다
-        const district = candidate.address.match(/[가-힣]+구(?=\s|$)/)?.[0] ?? "서울";
+        const district = (candidate.address ?? "").match(/[가-힣]+구(?=\s|$)/)?.[0] ?? "서울";
         const query = encodeURIComponent(`${candidate.name.split("|")[0].trim()} ${district}`);
         const box = el("div", null, "links");
         box.append(...[["네이버", `https://map.naver.com/p/search/${query}`], ["카카오", `https://map.kakao.com/?q=${query}`],
@@ -423,7 +424,7 @@
                     button.addEventListener("click", () => reviewClosure(c, closed, actions));
                     actions.append(button);
                 });
-                return [withSub(c.name, c.address), withSub(c.licenceName, c.licenceAddress), c.closedOn ?? "-",
+                return [withSub(c.name, c.address), withSub(c.licenceName, c.licenceAddress), el("span", c.closedOn ?? "-", "nowrap"),
                     c.openElsewhereAddress ?? "없음", mapLinks(c), actions];
             }));
         $("#closuresBadge").textContent = candidates.length;

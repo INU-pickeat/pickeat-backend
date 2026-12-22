@@ -30,15 +30,15 @@ public interface RestaurantClosureCandidateRepository extends JpaRepository<Rest
             """)
     List<ClosureCandidateResponse> findPending();
 
-    // 이미 확인한(ACCEPTED·REJECTED) 인허가는 그대로 둔다.
+    // 점검 대상은 추천에 남은 식당뿐이다. ACCEPTED인데 다시 왔다면 제외가 풀린 것이므로 되살리고, REJECTED(영업 중)만 그대로 둔다.
     @Modifying
     @Query(value = """
             INSERT INTO restaurant_closure_candidates
                 (restaurant_id, licence_no, licence_name, licence_address, closed_on, open_elsewhere_address)
             VALUES (:restaurantId, :licenceNo, :licenceName, :licenceAddress, :closedOn, :openElsewhereAddress)
             ON CONFLICT (restaurant_id, licence_no) DO UPDATE
-                SET open_elsewhere_address = EXCLUDED.open_elsewhere_address
-                WHERE restaurant_closure_candidates.status = 'PENDING'
+                SET open_elsewhere_address = EXCLUDED.open_elsewhere_address, status = 'PENDING', reviewed_at = NULL
+                WHERE restaurant_closure_candidates.status <> 'REJECTED'
             """, nativeQuery = true)
     int upsertPending(
             @Param("restaurantId") Long restaurantId, @Param("licenceNo") String licenceNo,

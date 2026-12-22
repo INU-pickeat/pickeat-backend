@@ -122,6 +122,20 @@ class LicenceClosureCheckIntegrationTest {
     }
 
     @Test
+    @DisplayName("폐업 확인한 식당의 제외가 풀렸으면 다음 점검에서 다시 의심 목록에 올린다")
+    void revivesAcceptedLicenceWhenExclusionIsLost() throws Exception {
+        found(List.of(CLOSED), List.of());
+        check();
+        review(closureCandidateService.pending().getFirst().id(), "{\"closed\":true}").andExpect(status().isNoContent());
+        entityManager.flush();
+        entityManager.clear();
+        jdbcTemplate.update("UPDATE restaurants SET excluded_at = NULL, excluded_reason = NULL WHERE id = ?", restaurantId);
+        check();
+
+        assertThat(closureCandidateService.pending()).hasSize(1);
+    }
+
+    @Test
     @DisplayName("영업 중으로 판정한 인허가는 다음 점검에서 다시 올라오지 않는다")
     void doesNotReviveRejectedLicence() throws Exception {
         found(List.of(CLOSED), List.of());

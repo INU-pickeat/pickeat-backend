@@ -56,12 +56,15 @@ public class FoodLicenceClient {
         for (int page = 1; page <= MAX_PAGES; page++) {
             Body body = fetch(districtCode, condition, value, page);
             found.addAll(body.items().item());
-            if (page * PAGE_SIZE >= body.totalCount()) {
+            if (found.size() >= body.totalCount()) {
                 return found;
+            }
+            if (page * PAGE_SIZE >= body.totalCount()) {
+                break;
             }
         }
         // 일부만 보고 판단하면 영업 중인 인허가를 놓쳐 폐업으로 잘못 볼 수 있다.
-        throw new IllegalStateException("인허가가 너무 많아 다 확인하지 못했습니다.");
+        throw new IllegalStateException("인허가를 다 받지 못했습니다.");
     }
 
     private Body fetch(String districtCode, String condition, String value, int page) {

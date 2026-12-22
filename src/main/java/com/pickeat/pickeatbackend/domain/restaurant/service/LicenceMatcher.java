@@ -99,7 +99,13 @@ final class LicenceMatcher {
     // Google 이름은 "한글 | English | 日本語 | 지점"처럼 여러 표기가 섞여 온다.
     private static Set<String> variants(String name) {
         Set<String> variants = new HashSet<>();
-        for (String part : split(name)) {
+        String[] parts = split(name);
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i].strip();
+            // "돈수백 | 홍대점"의 "홍대점"처럼 지점명만 있는 조각은 다른 식당과도 겹친다.
+            if (i > 0 && part.endsWith("점") && !part.contains(" ")) {
+                continue;
+            }
             String base = withoutBranch(part);
             variants.add(normalize(part));
             variants.add(normalize(base));
