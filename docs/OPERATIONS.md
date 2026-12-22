@@ -102,11 +102,15 @@ COMMIT;
 
 ## 탈퇴 회원 사진 삭제 실패
 
-로그에 `탈퇴 회원 사진 삭제 실패 memberId=<번호>`가 남으면 DB는 지워졌고 S3 사진만 남은 상태다. 권한 오류면 [DEPLOYMENT.md](DEPLOYMENT.md)의 S3 권한을 먼저 확인한다. 그다음 AWS 콘솔이나 CLI로 그 회원의 폴더 두 개를 지운다. 번호 뒤의 `/`를 빠뜨리면 다른 회원 사진까지 지워진다.
+로그에 `탈퇴 회원 사진 삭제 실패 memberId=<번호>`가 남으면 DB는 지워졌고 S3 사진만 남은 상태다. 사진을 지우는 도중 서버가 꺼졌으면 실패 로그 없이 `회원 탈퇴 완료, 사진 삭제 시작`만 남는다. 권한 오류면 [DEPLOYMENT.md](DEPLOYMENT.md)의 S3 권한을 먼저 확인한다. 그다음 아래 순서로 그 회원의 폴더 두 개를 지운다. 번호 뒤의 `/`를 빠뜨리면 다른 회원 사진까지 지워진다.
+
+1. DB에 그 회원이 없는지 확인한다. 한 행이라도 나오면 멈춘다: `SELECT id FROM members WHERE id = <번호>;`
+2. `--dryrun`으로 지울 파일을 먼저 본다.
+3. 맞으면 `--dryrun`을 빼고 다시 실행한다.
 
 ```bash
-aws s3 rm --recursive "s3://<버킷>/reviews/<번호>/"
-aws s3 rm --recursive "s3://<버킷>/profiles/<번호>/"
+aws s3 rm --recursive --dryrun "s3://<버킷>/reviews/<번호>/"
+aws s3 rm --recursive --dryrun "s3://<버킷>/profiles/<번호>/"
 ```
 
 ## Google 영업 상태 재확인
