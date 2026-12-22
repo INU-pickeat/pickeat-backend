@@ -11,7 +11,7 @@ public record SignUpRequest(
         @NotBlank @Email String email,
         @NotBlank @Size(min = 8, max = 64) String password,
         @NotBlank @Size(max = 10) @Pattern(regexp = SignUpRequest.NICKNAME_PATTERN) String nickname,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String verificationToken
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "인증번호 확인 응답의 토큰. 웹 전환 전까지 선택") String verificationToken
 ) {
 
     /** 한글 완성형·영문·숫자만 허용한다. 공백·특수문자·이모지·자모는 거부한다. */
