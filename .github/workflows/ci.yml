@@ -3,6 +3,7 @@ name: Backend CI
 on:
   pull_request:
     branches: [main, develop]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main, develop]
   workflow_dispatch:
@@ -50,3 +51,36 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and test
         run: ./gradlew build --console=plain
+      - name: Checkout OpenAPI baseline
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .local/openapi-base
+          persist-credentials: false
+      - name: Export baseline OpenAPI spec
+        if: github.event_name == 'pull_request'
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          DB_URL: jdbc:postgresql://localhost:5432/pick_eat_base
+        run: |
+          docker exec "$POSTGRES_CONTAINER" createdb -U pick_eat pick_eat_base
+          cp src/test/java/com/pickeat/pickeatbackend/OpenApiExportTest.java \
+            .local/openapi-base/src/test/java/com/pickeat/pickeatbackend/
+          cd .local/openapi-base
+          ./gradlew test --tests 'com.pickeat.pickeatbackend.OpenApiExportTest' --console=plain
+      - name: Check OpenAPI compatibility
+        if: github.event_name == 'pull_request'
+        env:
+          ALLOW_BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'api-breaking') }}
+        run: |
+          args=(--fail-on ERR)
+          if [[ "$ALLOW_BREAKING" == "true" ]]; then
+            echo "::notice::api-breaking label found. Breaking changes will be reported without failing the check."
+            args=()
+          fi
+          docker run --rm --network none \
+            --mount "type=bind,source=$PWD/.local/openapi-base/build/openapi.json,target=/base.json,readonly" \
+            --mount "type=bind,source=$PWD/build/openapi.json,target=/head.json,readonly" \
+            tufin/oasdiff:v1.46.0@sha256:67581554d27e2ea46d16723da327be473d4d5480541f57dabb91fee8a7ae06cf \
+            breaking "${args[@]}" /base.json /head.json
